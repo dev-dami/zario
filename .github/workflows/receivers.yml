@@ -41,11 +41,10 @@ jobs:
           module(load="imtcp")
           module(load="mmpstrucdata")
           template(name="zario" type="string" string="sev=%syslogseverity-text% app=%app-name% msgid=%msgid% json=%$!% msg=%msg%\n")
-          ruleset(name="zario") { action(type="mmpstrucdata") action(type="omfile" file="/tmp/zario.log" template="zario") }
+          ruleset(name="zario") { action(type="mmpstrucdata") action(type="omfile" file="/var/log/zario.log" template="zario") }
           input(type="imudp" address="127.0.0.1" port="15140" ruleset="zario")
           input(type="imtcp" address="127.0.0.1" port="15141" ruleset="zario")
           EOF
-          sudo touch /tmp/zario.log && sudo chmod 666 /tmp/zario.log
           sudo rsyslogd -N1
           sudo systemctl restart rsyslog || sudo rsyslogd
           sleep 2
@@ -73,7 +72,8 @@ jobs:
 
       - name: Check what rsyslog received
         run: |
-          cat /tmp/zario.log | head -20
+          sudo cp /var/log/zario.log /tmp/zario.log && sudo chmod 644 /tmp/zario.log
+          head -20 /tmp/zario.log
           for rt in bun node; do
             grep -q "sev=warning app=$rt .*udp-5424" /tmp/zario.log
             grep -q "sev=err .*udp-3164" /tmp/zario.log
@@ -82,3 +82,9 @@ jobs:
             grep "app=$rt msgid=LOGIN" /tmp/zario.log | grep -q '"user": "ada"'
           done
           echo "rsyslog received every message from Bun and Node"
+
+      - name: Show rsyslog state on failure
+        if: failure()
+        run: |
+          sudo journalctl -u rsyslog --no-pager | tail -50 || true
+          sudo ls -l /var/log/zario.log || true
