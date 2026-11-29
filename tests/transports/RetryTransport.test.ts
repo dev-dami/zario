@@ -93,7 +93,8 @@ describe('RetryTransport', () => {
       const endTime = Date.now();
 
       expect(mockTransport.writeAsync).toHaveBeenCalledTimes(2);
-      expect(endTime - startTime).toBeGreaterThanOrEqual(10);
+      // Timers may fire up to a millisecond early against Date.now(), so allow 9 ms for a 10 ms delay.
+      expect(endTime - startTime).toBeGreaterThanOrEqual(9);
     });
 
     it('should not retry on non-retryable errors', async () => {

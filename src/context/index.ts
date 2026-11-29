@@ -1,1 +1,1 @@
-export { RequestContext, type RequestContextData } from './RequestContext.js';
+export { RequestContext, requestContext, withContext, type RequestContextData } from './RequestContext.js';

@@ -1,1 +1,1 @@
-export type LogLevel = 'debug' | 'info' | 'warn' | 'error' | 'silent' | 'boring' | (string & {});
+export type LogLevel = 'trace' | 'debug' | 'info' | 'warn' | 'error' | 'fatal' | 'silent' | 'boring' | (string & {});

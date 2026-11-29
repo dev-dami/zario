@@ -17,8 +17,16 @@ describe('Logger + HttpTransport Integration', () => {
 
   beforeEach(() => {
     mockHttpRequest = jest.fn();
-    (http.request as jest.Mock).mockImplementation(mockHttpRequest);
-    (https.request as jest.Mock).mockImplementation(mockHttpRequest);
+    // HttpTransport takes the response from the request callback, while these mocks
+    // hand it to req.on('response'). Forward it, or each request waits out its timeout
+    // and logs after the suite has ended.
+    const request = (options: unknown, onResponse?: (res: unknown) => void) => {
+      const req = mockHttpRequest(options, onResponse);
+      if (onResponse) req?.on?.('response', onResponse);
+      return req;
+    };
+    (http.request as jest.Mock).mockImplementation(request);
+    (https.request as jest.Mock).mockImplementation(request);
   });
 
   afterEach(() => {
@@ -45,7 +53,8 @@ describe('Logger + HttpTransport Integration', () => {
           return mockReq;
         }),
         write: jest.fn(),
-        end: jest.fn()
+        end: jest.fn(),
+        destroy: jest.fn(),
       };
 
       mockHttpRequest.mockReturnValue(mockReq);
@@ -87,7 +96,8 @@ describe('Logger + HttpTransport Integration', () => {
           return mockReq;
         }),
         write: jest.fn(),
-        end: jest.fn()
+        end: jest.fn(),
+        destroy: jest.fn(),
       };
 
       mockHttpRequest.mockReturnValue(mockReq);
@@ -134,7 +144,8 @@ describe('Logger + HttpTransport Integration', () => {
           return mockReq;
         }),
         write: jest.fn(),
-        end: jest.fn()
+        end: jest.fn(),
+        destroy: jest.fn(),
       };
 
       mockHttpRequest.mockReturnValue(mockReq);
@@ -184,7 +195,8 @@ describe('Logger + HttpTransport Integration', () => {
           return mockReq;
         }),
         write: jest.fn(),
-        end: jest.fn()
+        end: jest.fn(),
+        destroy: jest.fn(),
       };
 
       mockHttpRequest.mockReturnValue(mockReq);
@@ -215,7 +227,8 @@ describe('Logger + HttpTransport Integration', () => {
           return mockReq;
         }),
         write: jest.fn(),
-        end: jest.fn()
+        end: jest.fn(),
+        destroy: jest.fn(),
       };
 
       mockHttpRequest.mockReturnValue(mockReq);
@@ -267,7 +280,8 @@ describe('Logger + HttpTransport Integration', () => {
           return mockReq;
         }),
         write: jest.fn(),
-        end: jest.fn()
+        end: jest.fn(),
+        destroy: jest.fn(),
       };
 
       mockHttpRequest.mockReturnValue(mockReq);
@@ -315,7 +329,8 @@ describe('Logger + HttpTransport Integration', () => {
           return mockReq;
         }),
         write: jest.fn(),
-        end: jest.fn()
+        end: jest.fn(),
+        destroy: jest.fn(),
       };
 
       mockHttpRequest.mockReturnValue(mockReq);
@@ -365,7 +380,8 @@ describe('Logger + HttpTransport Integration', () => {
         write: jest.fn().mockImplementation((data) => {
           capturedBody = data;
         }),
-        end: jest.fn()
+        end: jest.fn(),
+        destroy: jest.fn(),
       };
 
       mockHttpRequest.mockReturnValue(mockReq);
@@ -410,7 +426,8 @@ describe('Logger + HttpTransport Integration', () => {
         write: jest.fn().mockImplementation((data) => {
           capturedBody = data;
         }),
-        end: jest.fn()
+        end: jest.fn(),
+        destroy: jest.fn(),
       };
 
       mockHttpRequest.mockReturnValue(mockReq);
@@ -445,7 +462,8 @@ describe('Logger + HttpTransport Integration', () => {
           return mockReq;
         }),
         write: jest.fn(),
-        end: jest.fn()
+        end: jest.fn(),
+        destroy: jest.fn(),
       };
 
       mockHttpRequest.mockReturnValue(mockReq);
@@ -498,7 +516,8 @@ describe('Logger + HttpTransport Integration', () => {
           return mockReq;
         }),
         write: jest.fn(),
-        end: jest.fn()
+        end: jest.fn(),
+        destroy: jest.fn(),
       };
 
       mockHttpRequest.mockReturnValue(mockReq);
@@ -547,7 +566,8 @@ describe('Logger + HttpTransport Integration', () => {
         write: jest.fn().mockImplementation((data) => {
           capturedBody = data;
         }),
-        end: jest.fn()
+        end: jest.fn(),
+        destroy: jest.fn(),
       };
 
       mockHttpRequest.mockReturnValue(mockReq);
@@ -594,7 +614,8 @@ describe('Logger + HttpTransport Integration', () => {
         write: jest.fn().mockImplementation((data) => {
           capturedBody = data;
         }),
-        end: jest.fn()
+        end: jest.fn(),
+        destroy: jest.fn(),
       };
 
       mockHttpRequest.mockImplementation((options, callback) => {

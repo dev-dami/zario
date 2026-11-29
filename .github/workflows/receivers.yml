@@ -1,0 +1,90 @@
+name: Real receivers
+
+# Checks the syslog output against rsyslog, which other tests cannot do on a developer machine.
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  rsyslog:
+    name: rsyslog over UDP and TCP
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+
+      - name: Install and build
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+
+      - name: Start rsyslog with test inputs
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q rsyslog
+          sudo tee /etc/rsyslog.d/90-zario.conf > /dev/null <<'EOF'
+          module(load="imudp")
+          module(load="imtcp")
+          module(load="mmpstrucdata")
+          template(name="zario" type="string" string="sev=%syslogseverity-text% app=%app-name% msgid=%msgid% json=%$!% msg=%msg%\n")
+          ruleset(name="zario") { action(type="mmpstrucdata") action(type="omfile" file="/var/log/zario.log" template="zario") }
+          input(type="imudp" address="127.0.0.1" port="15140" ruleset="zario")
+          input(type="imtcp" address="127.0.0.1" port="15141" ruleset="zario")
+          EOF
+          sudo rsyslogd -N1
+          sudo systemctl restart rsyslog || sudo rsyslogd
+          sleep 2
+
+      - name: Send from Bun and Node
+        run: |
+          cat > /tmp/send.mjs <<'EOF'
+          const { SyslogTransport } = await import(process.cwd() + "/dist/transports/index.js");
+          const { zario } = await import(process.cwd() + "/dist/index.js");
+          const rt = process.versions.bun ? "bun" : "node";
+          const send = async (options, fn) => {
+            const log = zario({ json: !options.structuredData, timestamp: false, transports: [new SyslogTransport({ host: "127.0.0.1", appName: rt, ...options })] });
+            fn(log);
+            await log.close();
+          };
+          await send({ port: 15140 }, (log) => log.warn("udp-5424"));
+          await send({ port: 15140, format: "rfc3164" }, (log) => log.error("udp-3164"));
+          await send({ port: 15141, protocol: "tcp" }, (log) => { for (let i = 0; i < 200; i++) log.info("tcp-octet " + i); });
+          await send({ port: 15141, protocol: "tcp", framing: "newline" }, (log) => { for (let i = 0; i < 200; i++) log.info("tcp-lf " + i); });
+          await send({ port: 15141, protocol: "tcp", structuredData: "zario@32473", msgId: "LOGIN" }, (log) => log.info("sd-message", { user: "ada", tricky: 'a"b\\c]d' }));
+          EOF
+          bun /tmp/send.mjs
+          node /tmp/send.mjs
+          sleep 2
+
+      - name: Check what rsyslog received
+        run: |
+          sudo cp /var/log/zario.log /tmp/zario.log && sudo chmod 644 /tmp/zario.log
+          head -20 /tmp/zario.log
+          for rt in bun node; do
+            grep -q "sev=warning app=$rt .*udp-5424" /tmp/zario.log
+            grep -q "sev=err .*udp-3164" /tmp/zario.log
+            test "$(grep -c "app=$rt .*tcp-octet" /tmp/zario.log)" -eq 200
+            test "$(grep -c "app=$rt .*tcp-lf" /tmp/zario.log)" -eq 200
+            grep "app=$rt msgid=LOGIN" /tmp/zario.log | grep -q '"user": "ada"'
+          done
+          echo "rsyslog received every message from Bun and Node"
+
+      - name: Show rsyslog state on failure
+        if: failure()
+        run: |
+          sudo journalctl -u rsyslog --no-pager | tail -50 || true
+          sudo ls -l /var/log/zario.log || true
