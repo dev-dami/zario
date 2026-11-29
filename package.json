@@ -1,6 +1,6 @@
 {
   "name": "zario",
-  "version": "0.9.0",
+  "version": "1.0.0",
   "description": "Tiny zero-dependency structured logger for Bun, Node.js and TypeScript. Redaction, JWE log encryption, and syslog over UDP, TCP and TLS.",
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
