@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'async_hooks';
 import type { RequestContextData } from '../types/OpenTelemetryTypes.js';
+import type { LogData } from '../types/index.js';
 
 type ContextStore = Map<string, unknown>;
 
@@ -49,3 +50,20 @@ class RequestContextManager {
 
 export const RequestContext = new RequestContextManager();
 export type { RequestContextData };
+
+/**
+ * Run fn with fields that every log record inside it gets, also after await.
+ * Add `requestContext()` to the logger's enrichers once.
+ */
+export function withContext<T>(fields: RequestContextData, fn: () => T): T {
+  return RequestContext.run(fields, fn);
+}
+
+/** An enricher that adds the fields of withContext(), or only the listed ones. Fields of the log call win. */
+export function requestContext(fields?: string[]): (data: LogData) => LogData {
+  return (data) => {
+    const all = RequestContext.getAll() as Record<string, unknown>;
+    const picked = fields ? Object.fromEntries(fields.filter((f) => f in all).map((f) => [f, all[f]])) : all;
+    return Object.keys(picked).length ? { ...data, metadata: { ...picked, ...data.metadata } } : data;
+  };
+}

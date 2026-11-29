@@ -65,7 +65,7 @@ describe('verifyChain finds', () => {
     lines.splice(6, 1);
     const report = verifyChain(lines);
     expect(report.ok).toBe(false);
-    expect(kinds(report)).toEqual(['gap@6']);
+    expect(kinds(report)).toEqual(['gap@6', 'unverified@7']);
   });
 
   test('an added line without chain fields', () => {
@@ -89,7 +89,7 @@ describe('verifyChain finds', () => {
     const checkpoints: Checkpoint[] = [];
     const { lines, hashChain } = chain(20, { onCheckpoint: (c) => checkpoints.push(c), checkpointEvery: 10 });
     hashChain.close();
-    expect(checkpoints.map((c) => c.seq)).toEqual([9, 19]);
+    expect(checkpoints.map((c) => c.seq)).toEqual([0, 9, 19]);
     expect(verifyChain(lines.slice(0, 15)).ok).toBe(true);
     expect(kinds(verifyChain(lines.slice(0, 15), { checkpoints }))).toEqual(['truncated@19']);
   });
@@ -104,15 +104,16 @@ describe('verifyChain finds', () => {
     Object.defineProperty(forged, 'chainId', { value: original.hashChain.chainId });
     const rewritten = Array.from({ length: 5 }, (_, i) => forged.chainLine(json(i).replace('line', 'fake')));
     expect(verifyChain(rewritten).ok).toBe(true);
-    expect(kinds(verifyChain(rewritten, { checkpoints }))).toEqual(['checkpoint mismatch@4']);
+    expect(kinds(verifyChain(rewritten, { checkpoints }))).toEqual(['checkpoint mismatch@0', 'checkpoint mismatch@4']);
     expect(verifyChain(rewritten, { key }).problems.filter((p) => p.kind === 'modified')).toHaveLength(5);
     expect(verifyChain(original.lines, { key, checkpoints }).ok).toBe(true);
   });
 
-  test('a chain that starts after the first line is reported, but is not a failure', () => {
+  test('a chain that starts after its first line cannot be checked without a checkpoint', () => {
     const report = verifyChain(chain(10).lines.slice(4));
-    expect(report.ok).toBe(true);
-    expect(kinds(report)).toEqual(['late start@4']);
+    expect(report.ok).toBe(false);
+    expect(report.verified).toBe(0);
+    expect(kinds(report)[0]).toBe('unverified@4');
   });
 
   test('a short key is refused', () => {
@@ -124,15 +125,16 @@ describe('FileTransport with integrity', () => {
   let dir: string;
   beforeEach(() => { dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zario-chain-')); });
   afterEach(() => { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); });
-  const files = () => fs.readdirSync(dir).map((name) => path.join(dir, name))
-    .sort((a, b) => (a.endsWith('app.log') ? 1 : 0) - (b.endsWith('app.log') ? 1 : 0) || a.localeCompare(b));
+  const files = () => fs.readdirSync(dir).map((name) => path.join(dir, name)).sort();
 
-  test('a chain survives rotation and gzip, async writes and two loggers on one file', async () => {
+  test('a chain survives rotation and gzip, sync and async writes, and two files with two chains', async () => {
     const checkpoints: Checkpoint[] = [];
     const file = path.join(dir, 'app.log');
-    const make = () => new FileTransport({ path: file, maxSize: 2000, maxFiles: 100, compression: 'gzip', integrity: new HashChain({ onCheckpoint: (c) => checkpoints.push(c) }) });
-    const a = new Logger({ json: true, async: false, transports: [make()] });
-    const b = new Logger({ json: true, async: true, queueProvider: new MemoryQueueProvider(), transports: [make()] });
+    const shared = new FileTransport({ path: file, maxSize: 2000, maxFiles: 100, compression: 'gzip', integrity: new HashChain({ onCheckpoint: (c) => checkpoints.push(c) }) });
+    const other = new FileTransport({ path: path.join(dir, 'other.log'), maxSize: 2000, maxFiles: 100, compression: 'gzip', integrity: new HashChain({ onCheckpoint: (c) => checkpoints.push(c) }) });
+    // One transport for each file: a sync logger and an async logger share it.
+    const a = new Logger({ json: true, async: false, transports: [shared, other] });
+    const b = new Logger({ json: true, async: true, queueProvider: new MemoryQueueProvider(), transports: [shared] });
     for (let i = 0; i < 150; i++) { a.info(`a ${i}`); b.info(`b ${i}`); }
     await a.close();
     await b.close();
@@ -140,7 +142,7 @@ describe('FileTransport with integrity', () => {
     const report = await verifyChainFiles(files(), { checkpoints });
     expect(report.problems).toEqual([]);
     expect(report.chains).toHaveLength(2);
-    expect(report.lines).toBe(300);
+    expect(report.lines).toBe(450);
   });
 
   test('encrypted lines are verified without the decryption key, and still decrypt', async () => {
@@ -165,5 +167,67 @@ describe('FileTransport with integrity', () => {
     const report = await verifyChainFiles([file]);
     expect(report.ok).toBe(false);
     expect(report.problems[0]).toMatchObject({ kind: 'modified', seq: 2, where: `${file}:3` });
+  });
+});
+
+describe('attacks from the security review', () => {
+  const key = crypto.randomBytes(32);
+  const setup = (count = 30) => {
+    const checkpoints: Checkpoint[] = [];
+    const hashChain = new HashChain({ key, checkpointInterval: 0, checkpointEvery: 10, onCheckpoint: (c) => checkpoints.push(c) });
+    const lines = Array.from({ length: count }, (_, i) => hashChain.chainLine(json(i)));
+    hashChain.close();
+    return { lines, checkpoints };
+  };
+
+  test('1000 fake chains in front do not hide a real change', () => {
+    const { lines, checkpoints } = setup();
+    lines[5] = lines[5]!.replace('line 5', 'line X');
+    const fakes = Array.from({ length: 1000 }, (_, i) => `x _chain=f${i}:1:${'A'.repeat(43)}`);
+    const report = verifyChain([...fakes, ...lines], { key, checkpoints });
+    expect(report.ok).toBe(false);
+    expect(report.problems.some((p) => p.kind === 'modified')).toBe(true);
+  });
+
+  test('a forged line under a new chain id is not accepted', () => {
+    const { lines, checkpoints } = setup();
+    const forged = `{"message":"refund approved by admin","_chain":{"id":"evil","seq":7,"hash":"${'A'.repeat(43)}"}}`;
+    expect(verifyChain([...lines, forged], { key, checkpoints }).ok).toBe(false);
+    expect(verifyChain([...lines, forged], { key }).ok).toBe(false);
+  });
+
+  test('the first surviving line after rotation cannot be changed unseen', () => {
+    const { lines, checkpoints } = setup();
+    const tail = lines.slice(15);
+    tail[0] = tail[0]!.replace('"n":15', '"n":99999');
+    expect(verifyChain(tail, { key, checkpoints }).ok).toBe(false);
+    expect(verifyChain(tail, { key }).ok).toBe(false);
+  });
+
+  test('a tail that a checkpoint vouches for verifies', () => {
+    const { lines, checkpoints } = setup();
+    // The checkpoint at seq 9 gives the hash that line 10 needs.
+    expect(verifyChain(lines.slice(10), { key, checkpoints }).ok).toBe(true);
+  });
+
+  test('lines removed from the head, checkpointed lines included, are found', () => {
+    const { lines, checkpoints } = setup();
+    expect(verifyChain(lines.slice(15), { key, checkpoints }).problems.some((p) => p.kind === 'gap' || p.kind === 'unverified')).toBe(true);
+    expect(verifyChain(lines.slice(15), { key, checkpoints }).ok).toBe(false);
+  });
+
+  test('a byte change in the chain fields is found', () => {
+    const { lines } = setup(3);
+    expect(verifyChain([lines[0]!, lines[1]!.replace(',"_chain"', '"_chain"'), lines[2]!], { key }).ok).toBe(false);
+    expect(verifyChain([lines[0]!, lines[1]!.replace('"seq":1,', '"seq":01,'), lines[2]!], { key }).ok).toBe(false);
+  });
+
+  test('many checkpoints do not make verification slow', () => {
+    const hashChain = new HashChain({ checkpointInterval: 0, checkpointEvery: 10, onCheckpoint: (c) => checkpoints.push(c) });
+    const checkpoints: Checkpoint[] = [];
+    const lines = Array.from({ length: 40000 }, (_, i) => hashChain.chainLine(json(i)));
+    const start = Date.now();
+    expect(verifyChain(lines, { checkpoints }).ok).toBe(true);
+    expect(Date.now() - start).toBeLessThan(3000);
   });
 });

@@ -47,15 +47,24 @@ if (!report.ok) console.error(report.problems);
 Rotated `.gz` and `.deflate` files are read too, and the files are streamed.
 `verifyChain(lines)` checks lines that you already have.
 
+A line counts only when it can be checked from a trusted start: the first line of
+its chain, or a checkpoint. `report.ok` is true only when every line counts.
+
 | Problem | Meaning |
 |---|---|
 | `modified` | The line or its hash was changed, or the key is wrong |
 | `gap` | Lines were removed |
 | `duplicate` | Two lines have the same position |
-| `unchained` | A line has no chain fields, so it was added or changed |
+| `unchained` | A line has no valid chain fields, so it was added or changed |
+| `unverified` | The line before is unknown, so this line cannot be checked. Keep checkpoints to check a tail after rotation |
+| `unknown chain` | Checkpoints were given, but none names this chain, so its lines may be forged |
 | `truncated` | A checkpoint names a line that is not there: lines were cut from the end |
 | `checkpoint mismatch` | The chain does not match a checkpoint: it was rewritten |
-| `late start` | The chain starts after its first line. Normal when old files were rotated away. `ok` stays true |
+| `bad checkpoint` | With `checkpointKey`, a checkpoint without a valid signature. It is not used |
+| `late start` | The chain starts after its first line, and a checkpoint vouches for it. Normal after rotation. `ok` stays true |
+
+The list keeps at most 100 problems of each kind. `problemCount` counts all of them,
+and `ok` uses all of them.
 
 ## What it can prove
 
@@ -79,9 +88,38 @@ with object lock.
 
 ## Checkpoints
 
-`onCheckpoint` gets `{ chainId, seq, hash, time }` every `checkpointEvery` lines
-(default 1,000), every `checkpointInterval` ms (default 60,000), and when the
-logger closes. Keep them, and pass them to the verifier.
+`onCheckpoint` gets `{ chainId, seq, hash, time }` at the first line of a chain,
+every `checkpointEvery` lines (default 1,000), every `checkpointInterval` ms
+(default 60,000), and when the logger closes. Keep them, and pass them to the verifier.
+
+With checkpoints, the verifier also:
+
+- refuses a chain that no checkpoint names. The first checkpoint names each new chain.
+- checks a tail after rotation: the checkpoint before the first remaining line gives its start.
+
+Rotation and deletion look the same. If someone removes lines up to exactly a
+checkpoint, that looks like rotation. Keep `maxFiles` high enough for the time you must keep logs.
+
+### Signed checkpoints
+
+With `signingKey` (Ed25519), each checkpoint has a signature, so it can be stored
+anywhere, also where others can write. Verify with `checkpointKey`:
+
+```ts
+const chain = new HashChain({ signingKey: readFileSync("chain.key", "utf8"), onCheckpoint: store });
+await verifyChainFiles(files, { checkpoints, checkpointKey: readFileSync("chain.pub", "utf8") });
+```
+
+Make the key pair with `openssl genpkey -algorithm ed25519 -out chain.key` and
+`openssl pkey -in chain.key -pubout -out chain.pub`. The server that signs holds the
+private key, so a signature shows that a checkpoint came from one of your servers. It
+does not stop that server from signing a checkpoint for a rewritten chain.
+
+### From the command line
+
+```bash
+LOG_CHAIN_KEY=... npx zario verify --key-env LOG_CHAIN_KEY --checkpoints checkpoints.jsonl logs/audit.log.*.gz logs/audit.log
+```
 
 ## With encryption
 
@@ -98,10 +136,13 @@ new FileTransport({
 
 ## Details
 
-- Each line: `hash = SHA-256(chainId \n seq \n previousHash \n line)`, or HMAC-SHA256 with the key. The first previous hash is 32 zero bytes.
-- Each process starts a new chain with a random id, so restarts and several processes on one file are fine.
+- Each line: `hash = SHA-256("zario-chain:v1" \n chainId \n seq \n previousHash \n SHA-256(line))`, or HMAC-SHA256 with the key. The first previous hash is 32 zero bytes.
+- The chain fields have one exact spelling. Any other spelling is a change.
+- Each process starts a new chain with a random id, so restarts are fine.
+- Use one `FileTransport` for each file. Two transports or two processes that rotate the same file can lose lines, with or without a chain.
 - Async writes can reach the file out of order. The verifier follows `seq`, not the line order.
 - A key must have at least 16 bytes. Use 32 random bytes: `openssl rand -base64 32`.
+- The verifier streams files and keeps about 150 bytes for each line.
 - Cost on a laptop: about 140,000 to 330,000 lines/s, and 92 more characters for each line.
 
 ## Limits

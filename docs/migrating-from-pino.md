@@ -30,7 +30,9 @@ requestLog.info({ status: 200 }, 'Request completed');
 | `redact: ['password']` | `redact: { paths: ['password'] }` |
 | `log.flush(callback)` | `await log.flush()` |
 | Destination stream / worker transport | A Zario `Transport` with `write(data, formatter)` |
-| `trace`, printf interpolation, serializers, bindings mutation | No automatic equivalent; adapt explicitly |
+| `log.trace()` | Same call |
+| `pino-pretty` | `npx zario pretty` reads Pino lines too |
+| printf interpolation, serializers, bindings mutation | No automatic equivalent; adapt explicitly |
 
 Pino emits numeric levels with `msg` and `time` by default. Zario JSON uses string
 levels, `message`, and an ISO `timestamp`. Metadata is flattened for text/JSON

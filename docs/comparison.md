@@ -44,7 +44,7 @@ These examples do not imply wire-format or plugin compatibility.
 Zario keeps runtime dependencies at zero. Its lean entrypoint avoids loading the
 full transport surface. Dependency and bundle sizes depend on exact versions,
 entrypoints and bundlers; do not reuse old bundle-size tables for this checkout.
-CI checks the size of the root import on the built package, with a budget of 12,600 bytes
+CI checks the size of the root import on the built package, with a budget of 12,800 bytes
 minified and 5,100 bytes gzip. Run `bun run build && bun run check-bundle-size` to
 reproduce it. Other libraries are not bundled with that check, so it is not a
 cross-library size ranking.

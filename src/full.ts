@@ -33,6 +33,7 @@ export { DeadLetterQueue } from "./transports/DeadLetterQueue.js";
 export { SyslogTransport, SYSLOG_SEVERITIES } from "./transports/SyslogTransport.js";
 export { WebSocketTransport } from "./transports/WebSocketTransport.js";
 export { ElasticsearchTransport } from "./transports/ElasticsearchTransport.js";
+export { OtlpTransport, OTLP_SEVERITIES } from "./transports/OtlpTransport.js";
 export {
   CompositeFilter,
   OrFilter,
@@ -55,9 +56,9 @@ export {
 export { Timer } from "./utils/Timer.js";
 export { Redactor } from "./utils/Redactor.js";
 export { FieldEncryptor, LineEncryptor, decryptField, decryptLine, isEncryptedField } from "./utils/FieldEncryptor.js";
-export { HashChain, unchainLine, verifyChain, verifyChainFiles } from "./utils/HashChain.js";
+export { HashChain, signCheckpoint, unchainLine, verifyChain, verifyChainFiles } from "./utils/HashChain.js";
 export type { Checkpoint, ChainProblem, ChainProblemKind, ChainReport, HashChainOptions, VerifyOptions } from "./utils/HashChain.js";
-export { RequestContext } from "./context/RequestContext.js";
+export { RequestContext, requestContext, withContext } from "./context/RequestContext.js";
 export { MemoryQueueProvider } from "./core/LogQueue.js";
 export type { QueueProvider, MemoryQueueOptions, OverflowStrategy } from "./core/LogQueue.js";
 export {
@@ -73,6 +74,7 @@ export type { LoggerOptions, LogInput, LogDetails, LogMethod, LoggerRetryOptions
 export type { Transport } from "./transports/Transport.js";
 export type { SyslogTransportOptions, SyslogProtocol, SyslogFraming, SyslogFormat, SyslogFacility } from "./transports/SyslogTransport.js";
 export type { WebSocketTransportOptions, WebSocketLike } from "./transports/WebSocketTransport.js";
+export type { OtlpTransportOptions } from "./transports/OtlpTransport.js";
 export type { ElasticsearchTransportOptions } from "./transports/ElasticsearchTransport.js";
 export type { TransportConfig, LoggerConfig } from "./types/index.js";
 export type { CustomLogLevelConfig } from "./core/CustomLogLevel.js";

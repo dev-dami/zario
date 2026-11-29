@@ -11,7 +11,10 @@ out of logs and proves that logs were not changed. Work that serves that goes fi
 - Log calls that do not throw or lose the record because of their data.
 - Encryption of fields and files as JWE, with a public key or a shared key.
 - Syslog to RFC 5424, 3164, 5425, 5426 and 6587, over UDP, TCP and TLS.
-- Tamper-evident files with a hash chain and checkpoints.
+- Tamper-evident files with a hash chain, checkpoints and signed checkpoints.
+- OpenTelemetry log export (OTLP over HTTP).
+- Request context without setup, and a `trace` level.
+- `zario` CLI: `pretty`, `verify`, `decrypt`.
 - File, HTTP, WebSocket and Elasticsearch transports, retries, circuit breaker and dead letters.
 
 ## Before the 1.0 release
@@ -29,11 +32,6 @@ These are release gates. 1.0 is not published until they pass.
 
 | Item | Why |
 |---|---|
-| OpenTelemetry log export (OTLP over HTTP) | One transport reaches Grafana, Datadog, Honeycomb, Axiom and most others |
-| Request context with no setup | Every request log gets its request id, without passing a logger around |
-| `trace` level | People coming from Pino expect it |
-| `zario` CLI: `pretty`, `verify`, `decrypt` | Readable logs in development, and checks without writing code |
-| Signed checkpoints (Ed25519) | Checkpoints that can be stored anywhere, also in public |
 | Hono and Next.js adapters | The most common TypeScript servers that have no adapter yet |
 | Chained syslog | Integrity, and loss detection, for logs that leave the machine |
 

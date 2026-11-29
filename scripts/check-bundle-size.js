@@ -8,7 +8,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 // Budget of the root entry point, measured on the built package. Run "bun run build" first.
-const MAX_MINIFIED = 12_600;
+const MAX_MINIFIED = 12_800;
 const MAX_GZIP = 5_100;
 
 const tempDir = path.join(__dirname, 'temp-fixtures');

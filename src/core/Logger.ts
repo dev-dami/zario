@@ -19,6 +19,8 @@ import { EventEmitter } from "events";
 const NOOP = () => {};
 // The index of a level is its priority. "silent" is the exception: it is above all others.
 const LEVELS = ["silent", "boring", "debug", "info", "warn", "error", "fatal"];
+// trace came later. It sits between boring and debug, so the numbers of the other levels stay.
+const TRACE = 1.5;
 
 interface EnrichmentPipelineLike {
   add(enricher: LogEnricher): EnrichmentPipelineLike;
@@ -55,7 +57,7 @@ function hasKeys(value: object): boolean {
 /** The LOG_LEVEL variable, if it is a level. A wrong value must not stop the app. */
 function envLevel(): LogLevel | undefined {
   const level = process.env.LOG_LEVEL?.toLowerCase();
-  return level && LEVELS.includes(level) ? level : undefined;
+  return level && (LEVELS.includes(level) || level === "trace") ? level : undefined;
 }
 
 /** Remove one item, and say whether it was there. */
@@ -107,7 +109,8 @@ export interface LoggerOptions {
   customColors?: { [level: string]: string };
   filters?: Filter[];
   aggregators?: LogAggregator[];
-  enrichers?: LogEnrichmentPipeline;
+  /** Functions that add fields to each record, for example `[requestContext()]` from `zario/context`. */
+  enrichers?: LogEnrichmentPipeline | LogEnricher[];
   retryOptions?: LoggerRetryOptions;
   /** Field paths to censor: `["password", "**.token"]`, or an object to set the censor text. */
   redact?: RedactOptions | readonly string[];
@@ -120,6 +123,7 @@ export interface LoggerOptions {
 export class Logger extends EventEmitter {
   declare silent: LogMethod;
   declare boring: LogMethod;
+  declare trace: LogMethod;
   declare debug: LogMethod;
   declare info: LogMethod;
   declare warn: LogMethod;
@@ -186,9 +190,11 @@ export class Logger extends EventEmitter {
     this._filters = [...(parent?._filters ?? []), ...(options.filters ?? [])];
     this._aggregators = [...(parent?._aggregators ?? []), ...(options.aggregators ?? [])];
     // A child gets its own pipeline and transport list, so that it does not change the parent.
+    const { enrichers } = options;
+    const ownEnrichers = Array.isArray(enrichers) ? enrichers : enrichers?.getEnrichers() ?? [];
     this._enrichers = parent
-      ? createPipeline([...parent._enrichers.getEnrichers(), ...(options.enrichers?.getEnrichers() ?? [])])
-      : options.enrichers ?? createPipeline();
+      ? createPipeline([...parent._enrichers.getEnrichers(), ...ownEnrichers])
+      : Array.isArray(enrichers) ? createPipeline([...enrichers]) : enrichers ?? createPipeline();
     this.transports = parent && !transports.length
       ? [...parent.transports]
       : this._initTransports(transports.length
@@ -256,13 +262,14 @@ export class Logger extends EventEmitter {
   }
 
   private getLevelPriority(level: LogLevel): number {
+    if (level === "trace") return TRACE;
     const priority = LEVELS.indexOf(level);
     return priority > 0 ? priority : priority ? this._customLevels[level] ?? 999 : Infinity;
   }
 
   // An unknown threshold used to turn off every level, with no sign of it.
   private _threshold(level: LogLevel): number {
-    if (!LEVELS.includes(level) && !Object.hasOwn(this._customLevels, level)) throw new Error(`Unknown log level "${level}"`);
+    if (!LEVELS.includes(level) && level !== "trace" && !Object.hasOwn(this._customLevels, level)) throw new Error(`Unknown log level "${level}"`);
     return this.getLevelPriority(level);
   }
 
@@ -272,6 +279,7 @@ export class Logger extends EventEmitter {
         ? this._logEnabled.bind(this, name as LogLevel)
         : NOOP;
     });
+    (this as any).trace = TRACE >= this._levelPriority ? this._logEnabled.bind(this, "trace") : NOOP;
   }
 
   private _report(type: string, error: unknown, quiet?: boolean): void {

@@ -5,6 +5,7 @@ import * as fs from "fs";
 import * as path from "path";
 import * as zlib from "zlib";
 import { promisify } from "util";
+import { randomBytes } from "crypto";
 
 const compressGzip = promisify(zlib.gzip);
 const compressDeflate = promisify(zlib.deflate);
@@ -54,6 +55,8 @@ export class FileTransport implements Transport {
   private rotationSequence: number = 0;
   private rotating: Promise<void> | null = null;
   private readonly compressions = new Set<Promise<void>>();
+  // Appends in flight. One that opened the file before a rename writes to the rotated file.
+  private readonly appends = new Set<Promise<void>>();
 
   constructor(options: FileTransportOptions) {
     const {
@@ -136,11 +139,18 @@ export class FileTransport implements Transport {
     }
   }
 
+  private append(output: string): Promise<void> {
+    const task = fs.promises.appendFile(this.filePath, output, { mode: this.mode });
+    const tracked = task.then(() => undefined, () => undefined).finally(() => { this.appends.delete(tracked); });
+    this.appends.add(tracked);
+    return task;
+  }
+
   async writeAsync(data: LogData, formatter: Formatter): Promise<void> {
     const formattedOutput = this.toLine(data, formatter);
     const bytes = Buffer.byteLength(formattedOutput, 'utf8');
 
-    await fs.promises.appendFile(this.filePath, formattedOutput, { mode: this.mode });
+    await this.append(formattedOutput);
     this.currentSize += bytes;
     if (this.shouldRotate()) {
       await this.rotateOnceAsync();
@@ -152,7 +162,7 @@ export class FileTransport implements Transport {
     const formattedOutput = batch.map((data) => this.toLine(data, formatter)).join("");
     const bytes = Buffer.byteLength(formattedOutput, 'utf8');
 
-    await fs.promises.appendFile(this.filePath, formattedOutput, { mode: this.mode });
+    await this.append(formattedOutput);
     this.currentSize += bytes;
     if (this.shouldRotate()) {
       await this.rotateOnceAsync();
@@ -185,7 +195,7 @@ export class FileTransport implements Transport {
       this.currentSize = 0;
       fs.appendFileSync(this.filePath, "", { mode: this.mode });
       if (this.shouldCompress()) {
-        this.compressInBackground(rotatedFilePath);
+        this.compressInBackground(rotatedFilePath, [...this.appends]);
       } else {
         this.cleanupOldFiles();
       }
@@ -204,7 +214,7 @@ export class FileTransport implements Transport {
       this.currentSize = 0;
       await fs.promises.appendFile(this.filePath, "", { mode: this.mode });
       if (this.shouldCompress()) {
-        await this.compressRotatedFile(rotatedFilePath);
+        await this.compressRotatedFile(rotatedFilePath, [...this.appends]);
       } else {
         await this.cleanupOldFilesAsync();
       }
@@ -218,14 +228,16 @@ export class FileTransport implements Transport {
   }
 
   // Compression of a rotated file must not block the event loop in the sync write path.
-  private compressInBackground(rotatedFilePath: string): void {
-    const task = this.compressRotatedFile(rotatedFilePath)
+  private compressInBackground(rotatedFilePath: string, earlier: Promise<void>[]): void {
+    const task = this.compressRotatedFile(rotatedFilePath, earlier)
       .catch((error: unknown) => { console.error("Error during file compression:", error); })
       .finally(() => { this.compressions.delete(task); });
     this.compressions.add(task);
   }
 
-  private async compressRotatedFile(rotatedFilePath: string): Promise<void> {
+  private async compressRotatedFile(rotatedFilePath: string, earlier: Promise<void>[]): Promise<void> {
+    // Wait for the appends that started before the rename, so that their lines are in the file that is read.
+    await Promise.all(earlier);
     const content = await fs.promises.readFile(rotatedFilePath);
     const compressed = this.compression === "gzip" ? await compressGzip(content) : await compressDeflate(content);
     await fs.promises.writeFile(`${rotatedFilePath}.${this.compression === "gzip" ? "gz" : "deflate"}`, compressed, { mode: this.mode });
@@ -236,7 +248,9 @@ export class FileTransport implements Transport {
   private getRotatedFilePath(): string {
     const dir = path.dirname(this.filePath);
     const uniqueTimestamp = Date.now() * 1000 + (this.rotationSequence++ % 1000);
-    return path.join(dir, `${path.basename(this.filePath)}.${uniqueTimestamp}`);
+    // Two transports, or two processes, can rotate one file in the same millisecond. A rename onto
+    // an existing name would replace that file, so the name also holds the pid and random bytes.
+    return path.join(dir, `${path.basename(this.filePath)}.${uniqueTimestamp}-${process.pid}-${randomBytes(3).toString("hex")}`);
   }
 
   private filterRotatedFiles(files: string[], baseName: string): string[] {

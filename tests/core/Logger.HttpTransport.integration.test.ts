@@ -17,8 +17,16 @@ describe('Logger + HttpTransport Integration', () => {
 
   beforeEach(() => {
     mockHttpRequest = jest.fn();
-    (http.request as jest.Mock).mockImplementation(mockHttpRequest);
-    (https.request as jest.Mock).mockImplementation(mockHttpRequest);
+    // HttpTransport takes the response from the request callback, while these mocks
+    // hand it to req.on('response'). Forward it, or each request waits out its timeout
+    // and logs after the suite has ended.
+    const request = (options: unknown, onResponse?: (res: unknown) => void) => {
+      const req = mockHttpRequest(options, onResponse);
+      if (onResponse) req?.on?.('response', onResponse);
+      return req;
+    };
+    (http.request as jest.Mock).mockImplementation(request);
+    (https.request as jest.Mock).mockImplementation(request);
   });
 
   afterEach(() => {

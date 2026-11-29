@@ -52,7 +52,7 @@ export function toKeyObject(key: EncryptionKey, use: "encrypt" | "decrypt"): Key
   } else {
     result = secret(typeof key !== "string"
       ? Buffer.from(key)
-      : /^[0-9a-f]{64}$/i.test(key) ? Buffer.from(key, "hex") : Buffer.from(key, "base64"));
+      : /^[0-9a-f]{64}$/i.test(key) ? Buffer.from(key, "hex") : strictBase64(key));
   }
   if (result.type === "secret" && result.symmetricKeySize !== 32) {
     throw new Error(`A symmetric key must be 32 bytes, but this key has ${result.symmetricKeySize} bytes`);
@@ -62,6 +62,12 @@ export function toKeyObject(key: EncryptionKey, use: "encrypt" | "decrypt"): Key
   }
   if (use === "decrypt" && result.type === "public") throw new Error("Decrypt with the private key, not the public key");
   return result;
+}
+
+// Node skips characters that are not base64. A key with such characters is a mistake, so refuse it.
+function strictBase64(text: string): Buffer {
+  if (!/^[A-Za-z0-9+/_-]*={0,2}$/.test(text.trim())) throw new Error("A symmetric key must be base64 or 64 hex characters");
+  return Buffer.from(text, "base64");
 }
 
 function secret(bytes: Buffer): KeyObject {
@@ -150,7 +156,14 @@ export function decryptJwe(value: string, keys: EncryptionKey | Record<string, E
   let contentKey: Uint8Array;
   if (alg === "dir") contentKey = key.export();
   else if (alg === "A256KW") contentKey = unwrapKey(key.export(), encryptedKey);
-  else if (alg === "RSA-OAEP-256") contentKey = privateDecrypt({ key, ...OAEP }, encryptedKey);
+  else if (alg === "RSA-OAEP-256") {
+    // A failed RSA decryption must fail like a wrong tag, so the two cannot be told apart (RFC 7516, section 11.5).
+    try {
+      contentKey = privateDecrypt({ key, ...OAEP }, encryptedKey);
+    } catch {
+      contentKey = randomBytes(32);
+    }
+  }
   else {
     // createPublicKey() refuses a point that is not on the curve.
     const epk = createPublicKey({ key: header.epk as never, format: "jwk" });

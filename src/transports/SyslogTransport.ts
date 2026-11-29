@@ -64,6 +64,7 @@ export const SYSLOG_SEVERITIES: Readonly<Record<string, number>> = {
   warn: 4,
   info: 6,
   debug: 7,
+  trace: 7,
   boring: 7,
 };
 

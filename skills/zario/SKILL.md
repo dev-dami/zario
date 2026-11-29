@@ -23,7 +23,7 @@ export const log = zario({
 
 - Put data in metadata, not in the message: `log.info("order paid", { orderId })`. Redaction and encryption do not see message text.
 - Pass errors as they are: `log.error(error)` or `log.error("payment failed", error)`.
-- Make one child for each request: `const reqLog = log.child({ requestId })`.
+- Make one child for each request: `const reqLog = log.child({ requestId })`. Or set `enrichers: [requestContext()]` once, and wrap each request in `withContext({ requestId }, fn)` from `zario/context`.
 - Time work: `const timer = log.startTimer("db")`, then `timer.end({ rows })`.
 - Set the level with `LOG_LEVEL`, and not in code, unless the user asks.
 - Guard costly debug data: `if (log.isLevelEnabled("debug")) ...`.
@@ -50,6 +50,10 @@ const log = zario({
   ],
 });
 ```
+
+OpenTelemetry: `new OtlpTransport({ serviceName })`. It reads `OTEL_EXPORTER_OTLP_ENDPOINT` and the other `OTEL_*` variables.
+
+Read JSON logs: `npx zario pretty`.
 
 Syslog: `new SyslogTransport({ host, protocol: "tls" })`. Use `structuredData: "name@number"` only with the user's own IANA enterprise number, and never set `rejectUnauthorized: false`.
 

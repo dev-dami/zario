@@ -3,7 +3,7 @@ import type { LoggerRetryOptions } from "../core/Logger";
 import { Transport } from "../transports/Transport";
 import { Filter } from "../filters/Filter";
 import { LogAggregator } from "../aggregation/LogAggregator";
-import { LogEnrichmentPipeline } from "../structured/StructuredExtensions";
+import { LogEnrichmentPipeline, LogEnricher } from "../structured/StructuredExtensions";
 
 export interface LogData {
   level: LogLevel;
@@ -28,6 +28,6 @@ export interface LoggerConfig {
   async?: boolean;
   filters?: Filter[];
   aggregators?: LogAggregator[];
-  enrichers?: LogEnrichmentPipeline;
+  enrichers?: LogEnrichmentPipeline | LogEnricher[];
   retryOptions?: LoggerRetryOptions;
 }

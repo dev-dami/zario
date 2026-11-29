@@ -59,7 +59,7 @@ requestLog.info("request completed", { status: 200 });
 - **Bun-first, Node-compatible** — developed and benchmarked on Bun, tested on Node.js 20+.
 - **Structured by default** — child context, `Error` objects with causes, circular values and BigInt work without serializers.
 - **Predictable shutdown** — `flush()` and `close()` drain queued logs and transport work before exit.
-- **Transports included** — File, HTTP, [Syslog](./docs/syslog.md) over UDP, TCP and TLS, WebSocket, Elasticsearch, retry, circuit breaker and dead letters.
+- **Transports included** — [OpenTelemetry (OTLP)](./docs/opentelemetry.md), File, HTTP, [Syslog](./docs/syslog.md) over UDP, TCP and TLS, WebSocket, Elasticsearch, retry, circuit breaker and dead letters.
 
 ## Redact and encrypt sensitive data in logs
 
@@ -168,6 +168,36 @@ const logger = new Logger({
 });
 ```
 
+## Send logs to OpenTelemetry
+
+```ts
+import { OtlpTransport } from "zario/transports";
+
+const log = zario({ transports: [new OtlpTransport({ serviceName: "api" })] });
+```
+
+OTLP over HTTP to a Collector, Grafana, Honeycomb, Datadog, Axiom and others. It reads the standard `OTEL_*` variables, and links logs to traces. See [OpenTelemetry](./docs/opentelemetry.md).
+
+## Request context without passing a logger
+
+```ts
+import { requestContext, withContext } from "zario/context";
+
+const log = zario({ enrichers: [requestContext()] });
+
+withContext({ requestId: crypto.randomUUID() }, async () => {
+  await handle(request); // every log inside, also after await, has requestId
+});
+```
+
+## Read logs in the terminal
+
+```bash
+node server.js | npx zario pretty           # readable, colored lines from JSON, also from Pino
+npx zario verify logs/audit.log             # check a hash-chained file
+npx zario decrypt app.log --key log.key     # decrypt lines that LineEncryptor wrote
+```
+
 ## Prove that log files were not changed
 
 ```ts
@@ -206,7 +236,8 @@ RFC 5424 with structured data, RFC 3164, RFC 5426 (UDP), RFC 6587 (TCP) and RFC 
 | `zario/integrity` | `HashChain`, `verifyChain`, `verifyChainFiles` |
 | `zario/queue` | `MemoryQueueProvider` for async mode |
 | `zario/filters`, `zario/aggregation`, `zario/structured` | Filters, aggregators, enrichers |
-| `zario/context`, `zario/otel` | Request context, OpenTelemetry |
+| `zario/context` | `withContext`, `requestContext` |
+| `zario/otel` | OpenTelemetry trace ids in logs |
 | `zario/full` | Everything, with the defaults of 0.x |
 
 Upgrading from 0.x? See [Migrating to 1.0](./docs/migrating-to-1.0.md).
@@ -245,6 +276,10 @@ Yes. `FieldEncryptor` encrypts the fields you choose, and `LineEncryptor` whole 
 
 Add `integrity: new HashChain()` to a `FileTransport`, and check files with `verifyChainFiles()`. See [Tamper-evident logs](./docs/integrity.md).
 
+### How do I send Node.js or Bun logs to OpenTelemetry?
+
+Use `OtlpTransport` from `zario/transports`. It speaks OTLP over HTTP and reads the `OTEL_*` variables. See [OpenTelemetry](./docs/opentelemetry.md).
+
 ### How do I send Node.js or Bun logs to syslog?
 
 Use `SyslogTransport`. It speaks RFC 5424 and RFC 3164 over UDP, TCP and TLS. See the [syslog guide](./docs/syslog.md).
@@ -259,6 +294,7 @@ An agent can write a good one. You then review, test and maintain that code in e
 |---|---|
 | [Bun and Elysia](./docs/bun.md) | Bun-first setup, native usage, and typed Elysia integration |
 | [Encryption](./docs/encryption.md) | Encrypt fields and files with JWE, choose keys, read values back |
+| [OpenTelemetry](./docs/opentelemetry.md) | OTLP export, environment variables, trace links |
 | [Tamper-evident logs](./docs/integrity.md) | Hash chains, checkpoints, verification |
 | [Syslog](./docs/syslog.md) | RFC 5424, 3164, 5425, 5426 and 6587, TLS and structured data |
 | [Safety](./docs/safety.md) | What redaction and log calls guarantee, and their limits |

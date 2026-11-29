@@ -42,6 +42,8 @@ const logger = new Logger({
 
 Writes log messages to files with automatic rotation and compression support.
 
+Use one `FileTransport` for each file. Two transports or two processes that rotate the same file can lose lines.
+
 #### Basic Usage
 
 ```typescript

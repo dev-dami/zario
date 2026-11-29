@@ -157,6 +157,7 @@ describe('algorithms', () => {
 
   test('weak or wrong keys are refused', () => {
     expect(() => encryptOne('x', { key: 'short' })).toThrow('must be 32 bytes');
+    expect(() => encryptOne('x', { key: key.toString('base64') + '!!!!' })).toThrow('base64');
     expect(() => encryptOne('x', { key: crypto.generateKeyPairSync('rsa', { modulusLength: 1024 }).publicKey })).toThrow('2048');
     expect(() => encryptOne('x', { key: crypto.generateKeyPairSync('ed25519').publicKey })).toThrow('Unsupported key type');
     expect(() => encryptOne('x', { key: p256.publicKey, algorithm: 'dir' })).toThrow('does not fit');
@@ -190,6 +191,13 @@ describe('a changed value is refused', () => {
     ['zip', { zip: 'DEF' }],
   ])('header: %s', (_name, change) => {
     expect(() => decryptField(withHeader(encryptOne('value'), change), key)).toThrow();
+  });
+
+  test('a changed RSA encrypted key fails like a changed tag', () => {
+    const value = encryptOne('value', { key: rsa.publicKey });
+    const flip = (b: Buffer) => { b[0]! ^= 1; return b; };
+    const message = (fn: () => unknown) => { try { fn(); return ''; } catch (e) { return (e as Error).message; } };
+    expect(message(() => decryptField(withPart(value, 1, flip), rsa.privateKey))).toBe(message(() => decryptField(withPart(value, 4, flip), rsa.privateKey)));
   });
 
   test('a symmetric value cannot be passed off to a private key', () => {

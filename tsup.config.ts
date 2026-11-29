@@ -8,6 +8,7 @@ export default defineConfig({
     "src/encryption.ts",
     "src/queue.ts",
     "src/integrity.ts",
+    "src/cli.ts",
     "src/core/*.ts",
     "src/transports/*.ts",
     "src/filters/*.ts",
