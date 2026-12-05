@@ -10,17 +10,13 @@
 
 <br/>
 
-Welcome to the `Zario` community! We believe in the power of collaboration and appreciate every contribution, from a simple typo fix to a major new feature. This guide will help you get started and ensure a smooth and positive experience.
+Welcome to the `Zario` community! We appreciate every contribution, from focused bug fixes and tests to documentation and integrations. This guide covers the v1.0 architecture, local setup, Bun vs. Node test commands, and our pull request workflow.
 
-<br/>
-
-![separator](https://raw.githubusercontent.com/andreasbm/readme/master/assets/lines/rainbow.png)
+For project direction and upcoming milestones, see the [Roadmap](docs/roadmap.md). For copy-paste setup recipes (rather than duplicating them here), see [issue #89](https://github.com/dev-dami/zario/issues/89).
 
 <br/>
 
 ## How You Can Contribute
-
-There are many ways to contribute to the project, and we welcome all of them!
 
 <table>
 <tr>
@@ -36,163 +32,152 @@ There are many ways to contribute to the project, and we welcome all of them!
 </td>
 <td width="25%" align="center">
 <strong>Improve Docs</strong><br/>
-<sub>Found a typo?</sub><br/>
+<sub>Found a gap or typo?</sub><br/>
 <a href="https://github.com/Dev-Dami/zario/pulls">Submit PR →</a>
 </td>
 <td width="25%" align="center">
 <strong>Write Code</strong><br/>
 <sub>Ready to get started?</sub><br/>
-<a href="#-development-setup">Start here →</a>
+<a href="#development-setup">Start here →</a>
 </td>
 </tr>
 </table>
 
 <br/>
 
-![separator](https://raw.githubusercontent.com/andreasbm/readme/master/assets/lines/rainbow.png)
+## Architecture & Entry Points (v1.0)
+
+In Zario 1.0, the root entry point (`zario`, `src/index.ts`) **is** the small zero-dependency core (`Logger`, `zario`, `ConsoleTransport`, and TypeScript types). `zario/logger` (`src/logger.ts`) re-exports the same lean `Logger` core without `ConsoleTransport`. Nothing in the core runs at import time, so bundlers keep only what an application imports.
+
+Optional capabilities are exported from dedicated subpaths, and `zario/full` (`src/full.ts`) re-exports everything:
+
+- `zario` / `zario/logger` — lean core logger
+- `zario/full` — full API surface
+- `zario/transports`, `zario/filters`, `zario/aggregation`, `zario/structured`, `zario/context`, `zario/encryption`, `zario/queue`, `zario/integrity`, `zario/otel` — focused subpath entry points
 
 <br/>
 
 ## Development Setup
 
-Ready to start coding? Here’s how to set up `Zario` for local development.
+CI runs on **Node.js 22** and **Bun 1.4.0** (`.github/workflows/ci.yml`). Install both if you plan to run the full verification suite locally.
 
-1.  **Fork the Repository**
-    Click the "Fork" button at the top right of the [main repository page](https://github.com/Dev-Dami/zario). This creates your own copy of the project.
+1. **Fork and Clone**
+   ```bash
+   git clone https://github.com/<your-username>/zario.git
+   cd zario
+   ```
 
-2.  **Clone Your Fork**
-    Clone your forked repository to your local machine.
-    ```bash
-    git clone https://github.com/<your-username>/zario.git
-    cd zario
-    ```
+2. **Install Dependencies (Bun only)**
+   `bun.lock` is authoritative and `bunfig.toml` uses isolated installs. Do not run `npm install` or mix package managers in this working tree.
+   ```bash
+   bun install --frozen-lockfile
+   ```
 
-    Replace `<your-username>` with your GitHub username.
+3. **Fast Single-Test Workflow**
+   When iterating on a single bug or feature, run just the relevant test file before running the full suite:
+   ```bash
+   # Bun native test runner (fast default)
+   bun test tests/index.test.ts
+   bun test tests/index.test.ts -t "your test name"
 
-3.  **Install Dependencies**
-    Use Bun and the committed `bun.lock`. The isolated linker keeps different
-    ANSI dependency versions separate; do not mix package managers in this tree.
-    ```bash
-    bun install --frozen-lockfile
-    ```
+   # Node.js / Jest compatibility runner for one file
+   bun run test:compat -- tests/index.test.ts
+   ```
 
-4.  **Run the Build**
-    The project is written in TypeScript and needs to be compiled into JavaScript.
-    ```bash
-    bun run build
-    ```
+<br/>
 
-5.  **Run Tests**
-    Make sure everything is working as expected by running the test suite.
-    ```bash
-    bun test
-    bun run test:compat
-    ```
+## Verification Checks (Bun vs. Node)
 
-6.  **Run Benchmark Schema Check**
-    Ensure the markdown benchmark results table schemas are consistent.
-    ```bash
-    bun run check-benchmark-schema
-    ```
+The commands below match `.github/workflows/ci.yml`:
 
-7.  **Run Bundle Size Smoke Check**
-    Compare and verify that the bundle size of the lean `zario/logger` entrypoint is smaller than the root entrypoint.
-    ```bash
-    bun run check-bundle-size
-    ```
-    This script will compile minimal fixtures for both entrypoints and fail with exit code 1 if the lean entrypoint size is not strictly smaller.
+| Command | Runtime | What it checks |
+| :--- | :--- | :--- |
+| `bun run lint` | Bun (ESLint) | Lints `src` and `benchmarks` with `--max-warnings=0` |
+| `bun run check-package-schema` | Bun | Validates `package.json` exports and metadata (`scripts/validate-package-json.cjs`) |
+| `bun run check-benchmark-schema` | Bun | Validates benchmark result markdown tables (`scripts/check-benchmark-schema.js`) |
+| `bun run typecheck` | Bun (`tsc`) | Type-checks source (`tsconfig.json`) and public type tests (`tests/types/tsconfig.json`) |
+| `bun test` | **Bun** | Primary unit, integration, and Bun-specific test suite |
+| `bun run test:compat` | **Node / Jest** (`jest --runInBand`) | Node.js CommonJS/ESM compatibility suite |
+| `bun run build` | Bun (`tsup`) | Compiles ESM/CJS bundles and `.d.ts` files into `dist/` |
+| `bun run check-bundle-size` | Bun (`bun build`) | Verifies built root `zario` (`dist/index.js`) stays within budget (`<= 12,800 B` minified, `<= 5,100 B` gzip) and reports `zario/full` (`dist/full.js`) size |
+
+> **Important:** Run `bun run build` **before** `bun run check-bundle-size`, because `scripts/check-bundle-size.js` bundles the compiled files from `dist/`.
+
+### Environment-Specific Notes
+
+- **Node compatibility (`test:compat`)** runs Jest in-band (`jest --runInBand`) against Node's runtime behavior; keep Node 22 installed alongside Bun so both runtimes are exercised.
+- **Native Bun tests (`bun test`)** cover Bun-specific code paths (including `tests/bun/`) that Jest under Node does not run.
+- **Network/socket tests** (such as syslog or local WebSocket tests) bind loopback ports locally; sandboxed environments that disallow loopback sockets may fail those tests even when library code is healthy. Report any environment-specific skips or failures honestly in your PR description rather than hiding them.
+- **Windows path/shell differences:** scripts in `package.json` invoke Bun directly, so running them via `bun run ...` works across macOS, Linux, and Windows; shell-only commands in troubleshooting below assume POSIX `mv`/`/tmp`.
 
 <br/>
 
 ## Project Structure
 
-Here's a map of the `Zario` codebase to help you find your way around.
-
-```bash
+```text
 /
-├── docs/                # 📚 Documentation files for the library
+├── docs/                # Documentation (including docs/roadmap.md)
 ├── src/                 # TypeScript source code
-│   ├── core/            # Core logic: Logger, Formatter, etc.
-│   ├── transports/      # Handles log output destinations (Console, File)
-│   ├── utils/           # Helper utilities (e.g., color and time formatting)
-│   ├── types/           # Shared TypeScript interfaces and type definitions
-│   └── index.ts         # Main entry point that exports the public API
-├── tests/               # Unit and integration tests
-├── examples/            # Example usage scripts
-├── package.json         # Project dependencies and scripts
-└── tsconfig.json        # TypeScript compiler configuration
+│   ├── core/            # Core logger, levels, formatting, queues
+│   ├── transports/      # Built-in transports (Console, File, HTTP, Syslog, etc.)
+│   ├── filters/         # Log filtering primitives
+│   ├── aggregation/     # Log aggregation helpers
+│   ├── structured/      # Structured logging extensions
+│   ├── context/         # Async/contextual logging helpers
+│   ├── otel/            # OpenTelemetry integration
+│   ├── types/           # Shared TypeScript types
+│   ├── utils/           # Redaction, formatting, and internal utilities
+│   ├── index.ts         # Root lean core entry point (`zario`)
+│   ├── logger.ts        # Lean logger-only alias (`zario/logger`)
+│   ├── full.ts          # Full-featured entry point (`zario/full`)
+│   ├── encryption.ts    # JWE log encryption (`zario/encryption`)
+│   ├── queue.ts         # Queue providers (`zario/queue`)
+│   ├── integrity.ts     # Tamper-evident audit logs (`zario/integrity`)
+│   └── cli.ts           # CLI helper
+├── tests/               # Bun unit/integration tests, Jest compat tests, and `tests/types/`
+├── scripts/             # Build, schema, and bundle-size verification scripts
+├── benchmarks/          # Performance benchmarks
+├── examples/            # Usage examples (see issue #89 for recipes)
+├── package.json         # Exports map, dependencies, and scripts
+└── tsconfig.json        # TypeScript configuration
 ```
 
 <br/>
 
-## Coding Guidelines
+## Selecting an Issue & Submitting a Focused PR
 
-To keep the codebase consistent and easy to read, please follow these guidelines:
-
--   **TypeScript First**: All new code should be written in TypeScript with strong typing.
--   **Code Style**: We use ESLint for code linting. Please run `bun run lint` before committing to ensure your code matches the project's style.
--   **Comments**: Write comments for complex logic. Well-documented code is easier for everyone to understand and maintain.
--   **Tests**: All new features and bug fixes **must** be accompanied by tests. This ensures stability and prevents future regressions.
-
-<br/>
-
-## Submitting a Pull Request
-
-Ready to share your work? Follow these steps to submit a pull request (PR).
-
-1.  **Create a Branch**: Start from the `main` branch and create a new, descriptive branch for your changes.
-    ```bash
-    # Example for a new feature
-    git checkout -b feat/your-awesome-feature
-
-    # Example for a bug fix
-    git checkout -b fix/bug-description
-    ```
-2.  **Commit Your Changes**: Make your changes and commit them with a descriptive message. We follow the [Conventional Commits](https://www.conventionalcommits.org/) specification, which helps us automate releases and generate changelogs.
-    -   `feat:` for new features.
-    -   `fix:` for bug fixes.
-    -   `docs:` for documentation changes.
-    -   `style:` for code style changes (formatting, etc.).
-    -   `refactor:` for code refactoring without changing functionality.
-    -   `test:` for adding or fixing tests.
-    -   `chore:` for build process or auxiliary tool changes.
-
-    ```bash
-    git commit -m "feat: add support for custom log levels with colors"
-    ```
-
-3.  **Push to Your Fork**:
-    ```bash
-    git push origin feat/your-awesome-feature
-    ```
-
-4.  **Create the Pull Request**: Open a pull request from your fork's branch to the `main` branch of the Dev-Dami/zario repository.
-
-5.  **Describe Your PR**: Provide a clear title and a detailed description of your changes. If your PR addresses an open issue, link to it (e.g., `Closes #123`).
-
-Once submitted, we'll review your PR, provide feedback, and merge it when it's ready. Thank you for your contribution!
-
-<br/>
-
-![separator](https://raw.githubusercontent.com/andreasbm/readme/master/assets/lines/rainbow.png)
+1. **Pick a Scoped Issue**
+   Browse [open issues](https://github.com/Dev-Dami/zario/issues) or the [Roadmap](docs/roadmap.md). If you plan to change a public API or introduce a breaking change, discuss it on the issue before implementing.
+2. **Reproduce First**
+   Write a minimal failing test (for example in `tests/regressions.test.ts` or the matching module test file) and confirm it fails with `bun test <path>` before editing `src/`.
+3. **Keep the Diff Focused**
+   Solve one issue per PR. Follow TypeScript strict typing, match existing ESLint rules (`bun run lint`), and add tests for every behavior change.
+4. **Create a Branch & Use Conventional Commits**
+   ```bash
+   git checkout -b fix/short-description
+   git commit -m "fix: brief description of the change"
+   ```
+   Supported prefixes: `feat:`, `fix:`, `docs:`, `style:`, `refactor:`, `test:`, `chore:`.
+5. **Run Relevant Checks & Open the PR**
+   Run `bun run lint`, `bun run typecheck`, `bun test`, `bun run test:compat`, `bun run build`, and `bun run check-bundle-size` before pushing. Link the issue in your PR description (e.g., `Closes #123`) and list the exact checks you ran (including any environment-specific caveats).
 
 <br/>
 
 ## Community
 
-Have questions or want to discuss ideas? Join the conversation on our [GitHub Discussions](https://github.com/Dev-Dami/zario/discussions) page!
+Have questions or want to discuss ideas? Join the conversation on [GitHub Discussions](https://github.com/Dev-Dami/zario/discussions).
 
 ---
 
 By contributing, you agree that your contributions will be licensed under the **MIT License**.
 
-## Bun dependency troubleshooting
+## Bun Dependency Troubleshooting
 
 `bun.lock` is authoritative. Use `bun install --frozen-lockfile`; do not overlay
 an npm install on this tree. `bunfig.toml` selects isolated dependency installs.
 The native tests include a Chalk/ANSI compatibility regression check.
 
-A previously mixed installation had corrupted cached package manifests (for
+A previously mixed installation can corrupt cached package manifests (for
 example, `ansi-styles@4.3.0` containing a `6.2.3` manifest). A nested npm-style
 override cannot fix that and is unsupported by Bun. If the cache is corrupted,
 start from a fresh dependency tree and a fresh cache directory:
