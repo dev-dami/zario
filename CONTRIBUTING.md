@@ -82,6 +82,10 @@ Ready to start coding? Here’s how to set up `Zario` for local development.
     bun run build
     ```
 
+    After building, `bun run check:packed-exports` packs the tarball, installs it in a temporary
+    project outside the checkout, and checks ESM, CommonJS, declarations and the CLI. Use
+    `node scripts/check-packed-exports.mjs --bun` to include Bun's ESM import path.
+
 5.  **Run Tests**
     Make sure everything is working as expected by running the test suite.
     ```bash
