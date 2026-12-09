@@ -293,6 +293,7 @@ An agent can write a good one. You then review, test and maintain that code in e
 | Section | Description |
 |---|---|
 | [Bun and Elysia](./docs/bun.md) | Bun-first setup, native usage, and typed Elysia integration |
+| [Next.js](./docs/nextjs.md) | Server-side logging in App Router route handlers, request IDs, redaction |
 | [Encryption](./docs/encryption.md) | Encrypt fields and files with JWE, choose keys, read values back |
 | [OpenTelemetry](./docs/opentelemetry.md) | OTLP export, environment variables, trace links |
 | [Tamper-evident logs](./docs/integrity.md) | Hash chains, checkpoints, verification |
