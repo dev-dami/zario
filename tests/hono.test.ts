@@ -117,8 +117,9 @@ describe('hono request logging (#102)', () => {
     const { app, lines } = setup();
     const res = await app.request('/login', {
       method: 'POST',
-      headers: { 'content-type': 'application/json', authorization: `Bearer ${SECRET}` },
-      body: JSON.stringify({ user: 'alice', password: SECRET }),
+      // `x-api-key` and `note` are not in the redact list, so they show up if anything logs them.
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${SECRET}`, 'x-api-key': SECRET },
+      body: JSON.stringify({ user: 'alice', password: SECRET, note: SECRET }),
     });
     expect(res.status).toBe(200);
     expect(await res.text()).toBe('{"ok":true}');
@@ -206,6 +207,22 @@ describe('hono request logging (#102)', () => {
     app.get('/assets/*', (c) => c.text('asset'));
     expect((await app.request('/assets/a.js')).status).toBe(200);
     expect(completion()).toMatchObject({ method: 'GET', route: '/assets/*', status: 200 });
+  });
+
+  test('a secret in a route parameter is not logged', async () => {
+    const { app, lines, completion } = setup();
+    app.get('/reset/:token', (c) => { c.get('logger').info('Reset'); return c.text('ok'); });
+    expect((await app.request(`/reset/${SECRET}`)).status).toBe(200);
+    expect(completion()).toMatchObject({ route: '/reset/:token', status: 200 });
+    expect(lines.join()).not.toContain(SECRET);
+  });
+
+  test('a thrown value that is not an Error is logged as a 500', async () => {
+    const { app, records, completion } = setup();
+    app.get('/string', () => { throw 'boom'; });
+    await expect(app.request('/string')).rejects.toBe('boom');
+    expect(completion()).toMatchObject({ level: 'error', route: '/string', status: 500 });
+    expect(records()).toHaveLength(1);
   });
 
   test('a real Node server logs the request the same way', async () => {

@@ -11,7 +11,7 @@ const server = http.createServer((req, res) => {
   const requestId = Math.random().toString(36).slice(2);
 
   const requestLogger = logger.createChild({
-    prefix: `[${req.method} ${req.url}]`,
+    prefix: `[${req.method}]`,
     context: { requestId },
   });
 

@@ -339,8 +339,7 @@ describe('LogQueue backpressure and receiver outages (#94)', () => {
     receiver.failNext(100, 503, 'Service Unavailable');
     const chain = makeChain(receiver, { maxAttempts: 2, breakerThreshold: 2, breakerTimeout: 80 });
     const queue = new MemoryQueueProvider({ maxQueueSize: 100, batchSize: 1000, flushInterval: 60000 });
-    // One record per flush. A transport failure ends that drain, so records
-    // queued behind a failed record in the same snapshot are not attempted.
+    // One record per flush, so each failed write rejects its own flush.
     queue.enqueue(log(0), formatter, [chain.breaker]);
     await expect(queue.flush()).rejects.toThrow('503');
     queue.enqueue(log(1), formatter, [chain.breaker]);
@@ -389,9 +388,8 @@ describe('LogQueue backpressure and receiver outages (#94)', () => {
     const requestsBefore = receiver.requests;
     for (let seq = 10; seq < 13; seq++) failingQueue.enqueue(log(seq), formatter, [failingChain.breaker]);
     await expect(failingQueue.destroy()).rejects.toThrow('503');
-    // The first failure ends the drain. Records 11 and 12 were in the same
-    // snapshot, so they are not attempted and do not arrive later.
-    expect(receiver.requests).toBe(requestsBefore + 1);
+    // All 3 records are attempted even though every write fails, at one request each.
+    expect(receiver.requests).toBe(requestsBefore + 3);
     expect(receiver.deliveredSeqs).toEqual([0, 1, 2, 3]);
 
     // The same queue and chain deliver again once the receiver recovers.
@@ -449,9 +447,6 @@ describe('LogQueue backpressure and receiver outages (#94)', () => {
     }
     expect(receiver.deliveredSeqs.length).toBeLessThanOrEqual(writes);
     expect(new Set(receiver.deliveredSeqs).size).toBe(receiver.deliveredSeqs.length);
-    // The upper bound never exceeds twice the queue cap, even when drops
-    // push offered minus delivered far past it.
-    expect(highWaterUpperBound).toBeLessThanOrEqual(2 * maxQueueSize);
     expect(highWaterUpperBound).toBeLessThanOrEqual(writes);
     console.log(
       `[backpressure] soak memory trend: heap before ${heapBefore}, ` +

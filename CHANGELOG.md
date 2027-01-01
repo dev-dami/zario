@@ -41,6 +41,7 @@ Version 1.0.0 has a tag, but it was not published to npm. This entry lists every
 - `DeadLetterQueue` records delivery failures of async transports such as `HttpTransport`, and has `flush()` and `close()`.
 - `FileTransport` rotates by rename, so concurrent writes lose no line. Compression runs in the background, and ANSI color codes do not go into the file.
 - `MemoryQueueProvider` with `flushInterval` uses a timer only while logs wait, so an idle queue does not keep the process alive.
+- `MemoryQueueProvider` no longer loses the rest of a run when one write fails. The per-record loop continues with the next record and stops after 10 seconds of failures without a success, so flush stays bounded when the receiver is down. `flush()` still rejects with the first failure.
 - In production, `new Logger()` falls back to the console when it cannot create `./logs/app.log`.
 - `Logger.global` replaces a closed logger. `fatal` has a color.
 

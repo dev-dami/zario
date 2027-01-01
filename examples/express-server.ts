@@ -17,7 +17,7 @@ declare global {
 
 app.use((req: Request, res: Response, next: NextFunction) => {
     req.logger = logger.createChild({
-        prefix: `[${req.method} ${req.url}]`,
+        prefix: `[${req.method}]`,
     });
 
     req.logger.info("Request received");

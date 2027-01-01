@@ -101,6 +101,10 @@ jobs:
           fi
           PUBLISHED=false
           if curl -sf "https://registry.npmjs.org/zario/$VERSION" > /dev/null; then PUBLISHED=true; fi
+          if [ "$PUBLISHED" = "true" ] && [ "$TAGGED" = "false" ]; then
+            echo "::error::zario@$VERSION is on npm, but it has no tag. Release another version."
+            exit 1
+          fi
           echo "version=$VERSION tagged=$TAGGED published=$PUBLISHED dist-tag=$DIST_TAG"
           {
             echo "tag=$TAG"
@@ -169,4 +173,6 @@ jobs:
             echo "GitHub release $TAG already exists."
             exit 0
           fi
-          gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes
+          LATEST=true
+          if [ "$DIST_TAG" = "next" ]; then LATEST=false; fi
+          gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes --latest="$LATEST"

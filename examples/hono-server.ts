@@ -45,13 +45,16 @@ export function zarioHonoLogger(parent: Logger) {
     return async function honoLogger(c: HonoLoggerContext, next: Next): Promise<void> {
         const requestId = randomUUID();
         const started = performance.now();
-        const requestLogger = parent.child(
-            { requestId },
-            { prefix: `[${c.req.method} ${c.req.path}]` },
-        );
+        // No path in a prefix: a path such as /reset/<token> can hold a secret.
+        const requestLogger = parent.child({ requestId });
         c.set("logger", requestLogger);
+        let failed = false;
         try {
             await next();
+        } catch (error) {
+            // Hono rethrows a thrown value that is not an Error.
+            failed = true;
+            throw error;
         } finally {
             const durationMs = Math.round((performance.now() - started) * 100) / 100;
             // The entry that ran last is the route only after next() runs. app.use()
@@ -60,7 +63,7 @@ export function zarioHonoLogger(parent: Logger) {
             const last = matchedRoutes(c)[c.req.routeIndex];
             const isRoute = last && !(last.method === "ALL" && last.path.endsWith("/*"));
             const route = isRoute ? last.path : c.req.path;
-            const status = c.res?.status ?? 500;
+            const status = failed ? 500 : c.res.status;
             const fields = { requestId, method: c.req.method, route, status, durationMs };
             if (status >= 500) requestLogger.error("Request completed", fields);
             else if (status >= 400) requestLogger.warn("Request completed", fields);

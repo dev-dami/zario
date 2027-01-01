@@ -65,7 +65,9 @@ A completion record looks like this in JSON output:
 paths fall back to the concrete path. If the middleware itself is mounted on
 a prefix (`app.use("/api/*", ...)`), an unmatched path still logs its
 concrete path, not the `/api/*` pattern. `durationMs` is the wall time of the
-handler chain, rounded to two decimals.
+handler chain, rounded to two decimals. A route from `app.all()` that ends in
+`/*` looks like middleware, so it also logs its concrete path. A concrete path
+can hold a secret, so do not put secrets in paths.
 
 ## Redaction
 
