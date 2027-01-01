@@ -2,7 +2,7 @@
 
 All notable changes to this project are documented in this file.
 
-## [1.0.1] - 2027-01-01
+## [1.0.1] - Unreleased
 
 Version 1.0.0 has a tag, but it was not published to npm. This entry lists every change since 0.9.0.
 
@@ -69,7 +69,7 @@ Version 1.0.0 has a tag, but it was not published to npm. This entry lists every
 - The [migration guide](./docs/migrating-to-1.0.md) has before and after examples, and tests run them (#92).
 - Stress tests for file rotation and compression (#93), and for queue backpressure and receiver outages (#94).
 - Redaction tests for shared objects, enrichers, HTTP and dead letters (#95).
-- CI installs the packed tarball in a clean project on Node 20, 22 and 24, and Bun (#91).
+- CI installs the packed tarball with npm in a clean project, and loads it on Node 20, 22 and 24, and on Bun (#91).
 - One release workflow, which checks the npm token before it tags (#106). See [Releasing](./docs/releasing.md).
 
 ## [0.9.0]

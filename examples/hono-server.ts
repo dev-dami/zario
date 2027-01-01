@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { basename } from "node:path";
 import { Hono, type Context, type Next } from "hono";
+import { matchedRoutes } from "hono/route";
 import { Logger, ConsoleTransport } from "../src";
 
 // A separate Hono adapter package is still under discussion (see issue #102),
@@ -53,11 +54,12 @@ export function zarioHonoLogger(parent: Logger) {
             await next();
         } finally {
             const durationMs = Math.round((performance.now() - started) * 100) / 100;
-            // routePath is the matched route template only after next() runs.
-            // A value ending in /* is a middleware pattern, not a route: the
-            // middleware itself may be mounted on a prefix (app.use("/api/*", ...)),
-            // so unmatched paths fall back to the concrete path.
-            const route = c.req.routePath && !c.req.routePath.endsWith("/*") ? c.req.routePath : c.req.path;
+            // The entry that ran last is the route only after next() runs. app.use()
+            // registers a pattern for method ALL, so an ALL entry that ends in /* counts
+            // as middleware, and the path had no route: log the concrete path.
+            const last = matchedRoutes(c)[c.req.routeIndex];
+            const isRoute = last && !(last.method === "ALL" && last.path.endsWith("/*"));
+            const route = isRoute ? last.path : c.req.path;
             const status = c.res?.status ?? 500;
             const fields = { requestId, method: c.req.method, route, status, durationMs };
             if (status >= 500) requestLogger.error("Request completed", fields);

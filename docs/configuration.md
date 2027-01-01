@@ -192,7 +192,7 @@ logger.setAsyncMode(true); // Uses the configured RedisQueueProvider
 bun test ./tests/core/LogQueue.backpressure.test.ts
 ```
 
-It covers a gated slow receiver with sustained enqueue, connection failures, 429 and 503 responses, and recovery after each outage. Sequence ids in the delivered records make drops observable: missing ids are the dropped records. The tests check each overflow policy (`drop-oldest`, `drop-newest`, and `sync`), the bounded queue cap, flush and destroy outcomes in health and in outage, circuit breaker opening and recovery, and that no retry requests arrive after a flush settles. One behavior to know: a transport failure ends that queue drain, so records queued behind a failed record in the same snapshot are not attempted and do not arrive later.
+It covers a gated slow receiver with sustained enqueue, connection failures, 429 and 503 responses, and recovery after each outage. Sequence ids in the delivered records make drops observable: missing ids are the dropped records. The tests check each overflow policy (`drop-oldest`, `drop-newest`, and `sync`), the bounded queue cap, flush and destroy outcomes in health and in outage, circuit breaker opening and recovery, and that no retry requests arrive after a flush settles. One behavior to know: the queue groups adjacent records that have the same formatter and transports. When a transport fails on one record, it skips the other records of that group, and they do not arrive later. The queue still attempts later groups, then `flush()` rejects.
 
 The soak case reports offered and delivered throughput over the full run from first enqueue to flush complete, a queue high-water upper bound, and heap and rss change. The queue exposes no size getter, so the high-water figure comes from harness accounting: the smaller of offered minus delivered and twice the queue cap. Offered minus delivered also counts dropped records, so on its own it overstates occupancy when drops happen. Pending records are capped at `maxQueueSize` and one drain snapshot of at most `maxQueueSize` can be in flight, so records held by the queue never exceed twice the cap. The printed figure is an upper bound on occupancy, not an exact queue size. Elapsed time is clamped to at least 1 ms when rates are computed, so a fast run cannot divide by zero. Rates and memory numbers depend on the machine and are printed for the record, not asserted as thresholds. Scale the soak with environment variables:
 
@@ -209,6 +209,7 @@ bun test ./tests/core/LogQueue.backpressure.test.ts -t soak
 | `ZARIO_BACKPRESSURE_WRITES` | `200` | Records offered in the soak case |
 | `ZARIO_BACKPRESSURE_MAX_QUEUE` | writes + 100 | `maxQueueSize` for the soak queue |
 | `ZARIO_BACKPRESSURE_BATCH` | `50` | `batchSize` for the soak queue |
+| `ZARIO_BACKPRESSURE_TIMEOUT_MS` | `60000` | Time limit of the soak case in milliseconds. Raise it for a long run |
 | `ZARIO_BACKPRESSURE_DELAY_MS` | `1` | Receiver response delay in milliseconds; `0` disables it. Unset, empty, or invalid values use the default |
 
 With the default cap above the offered load, the soak case asserts zero drops. Set `ZARIO_BACKPRESSURE_MAX_QUEUE` below the write count to run it under a tighter cap; `drop-oldest` may then drop records past the cap, and the printed line reports how many.

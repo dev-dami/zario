@@ -77,8 +77,8 @@ CI runs on **Node.js 22** and **Bun 1.4.0** (`.github/workflows/ci.yml`). Instal
    When iterating on a single bug or feature, run just the relevant test file before running the full suite:
    ```bash
    # Bun native test runner (fast default)
-   bun test tests/index.test.ts
-   bun test tests/index.test.ts -t "your test name"
+   bun test ./tests/index.test.ts
+   bun test ./tests/index.test.ts -t "your test name"
 
    # Node.js / Jest compatibility runner for one file
    bun run test:compat -- tests/index.test.ts

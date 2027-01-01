@@ -87,7 +87,7 @@ The default run is a bounded CI smoke run (500 writes per test). Longer
 local runs are opt-in through environment variables:
 
 ```bash
-ZARIO_STRESS_WRITES=50000 ZARIO_STRESS_CONCURRENCY=16 bun test tests/transports/FileTransport.stress.test.ts
+ZARIO_STRESS_WRITES=50000 ZARIO_STRESS_CONCURRENCY=16 bun test ./tests/transports/FileTransport.stress.test.ts
 ```
 
 | Variable | Default | Description |

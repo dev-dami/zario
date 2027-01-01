@@ -38,7 +38,16 @@ export async function startQuickstartServer(options: QuickstartOptions = {}): Pr
   const server = http.createServer((req, res) => {
     const requestId = randomUUID();
     const requestLogger = logger.createChild({ context: { requestId } });
-    const url = new URL(req.url ?? "/", "http://localhost");
+    let url: URL;
+    try {
+      url = new URL(req.url ?? "/", "http://localhost");
+    } catch {
+      // Node accepts a target such as "//", which is not a valid URL.
+      requestLogger.warn("bad request", { reason: "invalid URL" });
+      res.writeHead(400, { "Content-Type": "text/plain" });
+      res.end("Bad Request");
+      return;
+    }
 
     requestLogger.info("request started", { method: req.method, route: url.pathname });
 

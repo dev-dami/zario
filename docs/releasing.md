@@ -3,8 +3,8 @@
 `.github/workflows/release.yml` is the only workflow that publishes to npm. A pushed tag
 publishes nothing. Start it from the Actions tab, or with `gh workflow run`.
 
-Before you start, give the new version a heading in `CHANGELOG.md`, such as `## [1.2.3]`. The
-workflow stops if the heading is missing.
+Before you start, give the new version a heading in `CHANGELOG.md`: `## [1.2.3] - Unreleased`. The
+workflow stops if the heading is missing, and puts the release date in place of `Unreleased`.
 
 ## Dry run
 
@@ -12,8 +12,9 @@ workflow stops if the heading is missing.
 gh workflow run release.yml --ref main -f bump=patch -f dry_run=true
 ```
 
-This checks the npm token, runs every CI check and the packed tarball smoke test, and does
-`bun publish --dry-run`. It does not push, tag or publish. It works on any branch.
+This checks the npm token, runs the quality checks of CI, and does `bun publish --dry-run`. It does
+not push, tag or publish. It works on any branch. The packed tarball smoke test runs on Node 22 and
+Bun here. Node 20 and 24 run only in CI, so make sure that CI passed on `main`.
 
 ## Stable release
 
@@ -46,6 +47,6 @@ new patch version.
 
 ## npm token
 
-The workflow uses the `NPM_TOKEN` repository secret, and stops before it tags if npm rejects
-the token. To replace it, create a granular token on npm with read and write access to `zario`,
+The workflow uses the `NPM_TOKEN` repository secret. It stops before it tags if the token is expired
+or revoked. It cannot check beforehand that the token may publish `zario`. To replace the token, create a granular token on npm with read and write access to `zario`,
 then run `gh secret set NPM_TOKEN`.

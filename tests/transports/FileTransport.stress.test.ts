@@ -11,7 +11,7 @@ import * as zlib from 'zlib';
 // The CI default is a bounded smoke run: a few hundred writes per test, small
 // enough to finish in well under a second. Longer local runs are opt-in through
 // environment variables, for example:
-//   ZARIO_STRESS_WRITES=50000 ZARIO_STRESS_CONCURRENCY=16 bun test tests/transports/FileTransport.stress.test.ts
+//   ZARIO_STRESS_WRITES=50000 ZARIO_STRESS_CONCURRENCY=16 bun test ./tests/transports/FileTransport.stress.test.ts
 //
 // What is asserted, and what is not:
 // - With retention sized to hold every rotation, every written sequence id is

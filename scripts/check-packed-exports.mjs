@@ -66,7 +66,8 @@ try {
 
   console.log("Packing the built package");
   const packOutput = run(npm, ["pack", "--json", "--ignore-scripts", "--pack-destination", packDir], { capture: true });
-  const pack = JSON.parse(packOutput.slice(packOutput.indexOf("[")))[0];
+  // npm 12 returns an object keyed by package name, older versions an array.
+  const pack = Object.values(JSON.parse(packOutput))[0];
   const packedPaths = new Set(pack.files.map(file => file.path));
   for (const file of requiredFiles) {
     assert(packedPaths.has(file), `package tarball is missing ${file}`);
@@ -75,6 +76,9 @@ try {
 
   writeFileSync(path.join(consumer, "package.json"), JSON.stringify({ name: "zario-consumer", private: true, type: "module" }, null, 2));
   run(npm, ["install", "--no-audit", "--no-fund", "--ignore-scripts", tarball], { cwd: consumer });
+
+  // The installed command, so that the check covers the "bin" mapping.
+  const cli = path.join(consumer, "node_modules", ".bin", process.platform === "win32" ? "zario.cmd" : "zario");
 
   const entrySource = (moduleSystem) => {
     const declarations = Object.entries(exportChecks).map(([specifier, names]) => {
@@ -97,6 +101,9 @@ try {
   if (withBun) {
     const bun = process.platform === "win32" ? "bun.exe" : "bun";
     run(bun, [path.join(consumer, "esm.mjs")], { cwd: consumer });
+    run(bun, [path.join(consumer, "cjs.cjs")], { cwd: consumer });
+    const bunHelp = run(bun, ["--bun", cli, "--help"], { cwd: consumer, capture: true });
+    assert.match(bunHelp, /Usage:/);
   }
 
   const tsconfig = {
@@ -127,8 +134,7 @@ void log.close();
 `);
   run(node, [path.join(root, "node_modules", "typescript", "bin", "tsc"), "-p", path.join(consumer, "tsconfig.json")], { cwd: consumer });
 
-  const cli = path.join(consumer, "node_modules", "zario", "dist", "cli.js");
-  const help = run(node, [cli, "--help"], { cwd: consumer, capture: true });
+  const help = run(cli, ["--help"], { cwd: consumer, capture: true });
   assert.match(help, /Usage:/);
   console.log("TypeScript declarations and CLI OK");
 } finally {

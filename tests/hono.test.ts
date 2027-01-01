@@ -201,6 +201,13 @@ describe('hono request logging (#102)', () => {
     expect(completion()).toMatchObject({ method: 'GET', route: '/api/nope', status: 404 });
   });
 
+  test('a matched wildcard route logs its template', async () => {
+    const { app, completion } = setup();
+    app.get('/assets/*', (c) => c.text('asset'));
+    expect((await app.request('/assets/a.js')).status).toBe(200);
+    expect(completion()).toMatchObject({ method: 'GET', route: '/assets/*', status: 200 });
+  });
+
   test('a real Node server logs the request the same way', async () => {
     const { app, completion } = setup();
     const server = serve({ fetch: app.fetch, port: 0 });

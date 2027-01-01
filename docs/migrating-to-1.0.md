@@ -177,6 +177,6 @@ runtime they are ignored.
 entry point uses, so after any module imports `zario/full`, `new Logger()` from `"zario"` in the
 same process also gets the 0.9 defaults (for example `./logs/app.log` in production). This holds
 for both the ESM and CommonJS builds. If you depend on the lean root defaults, do not import
-`zario/full` anywhere in the same process, or pass `transports` explicitly.
+`zario/full` anywhere in the same process, or pass both `transports` and `async: false`.
 
 Other breaking changes are in the [changelog](../CHANGELOG.md).

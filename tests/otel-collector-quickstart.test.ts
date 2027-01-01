@@ -142,6 +142,19 @@ describe("OpenTelemetry Collector quickstart", () => {
     expect(byRequest.get(checkoutRequestId as string)?.length).toBe(2);
   });
 
+  it("answers 400 to an invalid request target and keeps running", async () => {
+    const app = await startQuickstartServer({ port: 0, endpoint: `http://127.0.0.1:${stubPort}/v1/logs` });
+    const status = await new Promise<number | undefined>((resolve, reject) => {
+      http.get({ host: "127.0.0.1", port: app.port, path: "//", agent: false }, (res) => {
+        res.resume();
+        resolve(res.statusCode);
+      }).on("error", reject);
+    });
+    expect(status).toBe(400);
+    expect((await fetch(`http://127.0.0.1:${app.port}/`)).status).toBe(200);
+    await app.close();
+  });
+
   it("reports the failure when the endpoint rejects the batch", async () => {
     const failing = http.createServer((_req, res) => {
       res.writeHead(500, { "Content-Type": "text/plain" });

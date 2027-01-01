@@ -41,12 +41,13 @@ request shows an error record with severity ERROR and
 
 ## Stop
 
+Stop the app first, with Ctrl-C, and wait for it to exit. It awaits
+`log.close()` on shutdown, so buffered records still reach the Collector.
+Then stop the Collector:
+
 ```bash
 docker compose down
 ```
-
-Stop the app with Ctrl-C. It awaits `log.close()` on shutdown, so buffered
-records are sent before the process exits.
 
 ## Point it at a real backend
 
@@ -72,7 +73,7 @@ OpenTelemetry enricher from `docs/opentelemetry.md`: it adds `trace_id` and
 - No records in the Collector: check `docker compose logs otel-collector`
   for a config error, and check the app output for an `OtlpTransport
   error`. Records flush within 1 second by default, or when the app stops.
-- Port 4318 already in use: change the `4318:4318` mapping in
+- Port 4318 already in use: change the `127.0.0.1:4318:4318` mapping in
   `docker-compose.yml` and point the app at the new port with
   `OTEL_EXPORTER_OTLP_LOGS_ENDPOINT`.
 - The Collector exits at once: run `docker compose logs otel-collector`

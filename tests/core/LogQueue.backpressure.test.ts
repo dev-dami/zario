@@ -467,7 +467,7 @@ describe('LogQueue backpressure and receiver outages (#94)', () => {
       heapDelta: process.memoryUsage().heapUsed - heapBefore,
       rssDelta: process.memoryUsage().rss - rssBefore,
     });
-  });
+  }, envInt('ZARIO_BACKPRESSURE_TIMEOUT_MS', 60000));
 });
 
 describe('backpressure harness helpers (#94)', () => {

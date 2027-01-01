@@ -24,6 +24,9 @@ export function createServerLogger(
   return new Logger({
     level: "info",
     json: true,
+    // Write before the handler returns, also if another module imports `zario/full`,
+    // which turns on the async queue in production.
+    async: false,
     redact: [
       "**.password",
       "**.authorization",

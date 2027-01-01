@@ -40,6 +40,7 @@ export function createServerLogger() {
   return new Logger({
     level: "info",
     json: true,
+    async: false, // write before the handler returns
     redact: [
       "**.password",
       "**.authorization",
@@ -158,7 +159,7 @@ In this repo, the test file is the reproducible check. It runs the handlers
 and reads the JSON lines back:
 
 ```bash
-bun test tests/examples/nextjs-server-logging.test.ts
+bun test ./tests/examples/nextjs-server-logging.test.ts
 ```
 
 In a real Next.js app, start the dev server and call the route:
