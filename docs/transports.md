@@ -68,6 +68,41 @@ const logger = new Logger({
 | `maxFiles` | `number` | `5` | Number of rotated files to keep |
 | `compression` | `string` | `undefined` | Compression type (`"gzip"`, `"deflate"`) |
 
+#### Sustained write stress test
+
+`tests/transports/FileTransport.stress.test.ts` writes unique sequence ids
+through concurrent async writes, sustained sync writes, and batched writes
+while rotation and compression are active, then reads every retained file
+back (decompressing `.gz` and `.deflate` files) and checks that each record
+is present exactly once and that no line is corrupt. The tests also assert
+that rotation actually happened (more than one file retained) and that at
+least one retained file is compressed whenever compression is on. Retention in the test
+is sized to hold every rotation, so the no-loss assertion only covers that
+tested configuration. It is not a promise of zero loss for other setups:
+keep `maxFiles` large enough for the rotation count, use one transport per
+file, and do not mix sync and async writes on one transport when a record
+must survive rotation.
+
+The default run is a bounded CI smoke run (500 writes per test). Longer
+local runs are opt-in through environment variables:
+
+```bash
+ZARIO_STRESS_WRITES=50000 ZARIO_STRESS_CONCURRENCY=16 bun test tests/transports/FileTransport.stress.test.ts
+```
+
+| Variable | Default | Description |
+|--------|---------|-------------|
+| `ZARIO_STRESS_WRITES` | `500` | Async writes in the concurrent test |
+| `ZARIO_STRESS_CONCURRENCY` | `8` | Concurrent async writers |
+| `ZARIO_STRESS_MAX_SIZE` | `1024` | Bytes per file before rotation |
+| `ZARIO_STRESS_SYNC_WRITES` | `500` | Writes in the sustained sync test |
+| `ZARIO_STRESS_COMPRESSION` | `gzip` | `gzip`, `deflate`, or `none` |
+
+Each run prints duration, throughput, memory change, and file descriptor
+usage. File descriptor counts come from `/proc/self/fd`, so that metric is
+Linux only; on other platforms it is reported as not available. Duration
+and throughput numbers depend on the machine and are not pass criteria.
+
 ---
 
 ### HTTP Transport
