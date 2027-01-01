@@ -23,6 +23,7 @@ Entry points: `zario` (core), `zario/transports`, `zario/encryption`, `zario/int
 - [Syslog standards and options](https://github.com/Dev-Dami/zario/blob/main/docs/syslog.md)
 - [Safety guarantees and limits](https://github.com/Dev-Dami/zario/blob/main/docs/safety.md)
 - [Bun and Elysia](https://github.com/Dev-Dami/zario/blob/main/docs/bun.md)
+- [Next.js server-side logging](https://github.com/Dev-Dami/zario/blob/main/docs/nextjs.md)
 - [Transports](https://github.com/Dev-Dami/zario/blob/main/docs/transports.md)
 - [Configuration](https://github.com/Dev-Dami/zario/blob/main/docs/configuration.md)
 - [Comparison with Pino and Winston](https://github.com/Dev-Dami/zario/blob/main/docs/comparison.md)

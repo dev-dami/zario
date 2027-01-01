@@ -302,6 +302,7 @@ An agent can write a good one. You then review, test and maintain that code in e
 |---|---|
 | [Bun and Elysia](./docs/bun.md) | Bun-first setup, native usage, and typed Elysia integration |
 | [Hono](./docs/hono.md) | Minimal Hono request logging middleware for Node and Bun |
+| [Next.js](./docs/nextjs.md) | Server-side logging in App Router route handlers, request IDs, redaction |
 | [Encryption](./docs/encryption.md) | Encrypt fields and files with JWE, choose keys, read values back |
 | [OpenTelemetry](./docs/opentelemetry.md) | OTLP export, environment variables, trace links |
 | [Tamper-evident logs](./docs/integrity.md) | Hash chains, checkpoints, verification |
