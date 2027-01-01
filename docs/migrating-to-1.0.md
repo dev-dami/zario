@@ -1,7 +1,7 @@
 # Migrating to 1.0
 
-Zario 1.0 is not published yet. This guide describes the changes on `main`, which the
-[changelog](../CHANGELOG.md) lists under `Unreleased`. The latest published release is 0.9.0.
+This guide describes the changes from 0.9.0 to 1.x. The [changelog](../CHANGELOG.md) lists them
+under 1.0.1. Version 1.0.0 has a tag, but it was not published to npm.
 
 Every "after" example below is run by `tests/migration-1.0.test.ts`, and the removed options
 are checked by the type tests in `tests/types/logger.ts`.

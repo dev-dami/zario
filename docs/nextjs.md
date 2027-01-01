@@ -139,8 +139,8 @@ this fail at build time instead of silently: install it in your app and add
 
 On Vercel and other serverless hosts the function freezes after the
 response, so anything still buffered is lost. The default console transport
-writes at once, so plain request logs are safe. A batching transport such as
-`OtlpTransport` or `FileTransport` is not: call `await log.flush()` before
+writes at once, so plain request logs are safe. A transport that sends in the
+background, such as `OtlpTransport` or `HttpTransport`, is not: call `await log.flush()` before
 the handler returns, or flush in `after()` from `next/server` (needs
 Next.js 15 or later), so the batch leaves before the freeze. Do not rely on
 a background flush after the response.

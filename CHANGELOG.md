@@ -2,7 +2,9 @@
 
 All notable changes to this project are documented in this file.
 
-## [Unreleased]
+## [1.0.1] - 2027-01-01
+
+Version 1.0.0 has a tag, but it was not published to npm. This entry lists every change since 0.9.0.
 
 ### Breaking
 
@@ -60,6 +62,15 @@ All notable changes to this project are documented in this file.
 ### Removed
 
 - The unused internal `BufferedWriteStream`.
+
+### Documentation and tests
+
+- Guides and tested examples for [Hono](./docs/hono.md) (#102), [Next.js](./docs/nextjs.md) (#103), and a local [OpenTelemetry Collector](./examples/otel-collector/README.md) (#104).
+- The [migration guide](./docs/migrating-to-1.0.md) has before and after examples, and tests run them (#92).
+- Stress tests for file rotation and compression (#93), and for queue backpressure and receiver outages (#94).
+- Redaction tests for shared objects, enrichers, HTTP and dead letters (#95).
+- CI installs the packed tarball in a clean project on Node 20, 22 and 24, and Bun (#91).
+- One release workflow, which checks the npm token before it tags (#106). See [Releasing](./docs/releasing.md).
 
 ## [0.9.0]
 

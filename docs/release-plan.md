@@ -1,10 +1,9 @@
 # Zario 1.0 preparation
 
-`package.json` on `main` declares 1.0.0, but 1.0.0 has not been published or
-tagged. The latest release on npm is 0.9.0. Changes made since then are listed
-under `Unreleased` in the changelog, and that heading stays until the release
-is tagged. See [Migrating to 1.0](./migrating-to-1.0.md) for what changes for
-users.
+Version 1.0.0 has a tag, but it was not published to npm. The changes since
+0.9.0 are listed under 1.0.1 in the changelog. See
+[Migrating to 1.0](./migrating-to-1.0.md) for what changes for users, and
+[Releasing](./releasing.md) for the release steps.
 
 ## Shipped in 0.9.0
 
