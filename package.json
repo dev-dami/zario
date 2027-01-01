@@ -79,6 +79,7 @@
   },
   "scripts": {
     "build": "tsup",
+    "check:packed-exports": "node scripts/check-packed-exports.mjs",
     "dev": "tsup --watch",
     "test": "bun test",
     "lint": "eslint src benchmarks --ext .ts --max-warnings=0",

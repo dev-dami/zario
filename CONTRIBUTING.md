@@ -100,8 +100,9 @@ The commands below match `.github/workflows/ci.yml`:
 | `bun run test:compat` | **Node / Jest** (`jest --runInBand`) | Node.js CommonJS/ESM compatibility suite |
 | `bun run build` | Bun (`tsup`) | Compiles ESM/CJS bundles and `.d.ts` files into `dist/` |
 | `bun run check-bundle-size` | Bun (`bun build`) | Verifies built root `zario` (`dist/index.js`) stays within budget (`<= 12,800 B` minified, `<= 5,100 B` gzip) and reports `zario/full` (`dist/full.js`) size |
+| `bun run check:packed-exports` | Node | Packs the tarball, installs it in a temporary project, and checks ESM, CommonJS, declarations and the CLI. Use `node scripts/check-packed-exports.mjs --bun` to include Bun |
 
-> **Important:** Run `bun run build` **before** `bun run check-bundle-size`, because `scripts/check-bundle-size.js` bundles the compiled files from `dist/`.
+> **Important:** Run `bun run build` **before** `bun run check-bundle-size` and `bun run check:packed-exports`, because both use the compiled files from `dist/`.
 
 ### Environment-Specific Notes
 
