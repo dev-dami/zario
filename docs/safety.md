@@ -33,6 +33,7 @@ Encryption and its own limits are in [Encryption](./encryption.md), and changes 
 - **Message text is not redacted.** Put data in metadata.
 - `err.message` is also in `err.stack` and, with `log.error(error)`, in the message. If an error message can hold a secret, log your own text.
 - A path covers only the places that it names. The same object under another key stays readable. Use `**.` paths for secrets that can be anywhere.
+- A named path does not go into arrays. For `{ users: [{ password }] }`, use `users.*.password` or `**.password`, not `users.password`.
 - A secret inside a string, for example a JSON body, is not found.
 - Filters and enrichers see plain values.
 - There is no limit on the length of a string.

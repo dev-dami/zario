@@ -77,12 +77,14 @@ describe("Migrating to 1.0 guide", () => {
         [RootModule, TransportsModule]
       >("../src/index", "../src/transports");
       const file = path.join(tmp, "app.log");
+      const umask = process.umask(0o022);
       const logger = new Logger({
         transports: [new ConsoleTransport(), new FileTransport({ path: file })],
         level: "warn",
       });
       logger.warn("disk space low");
       await logger.close();
+      process.umask(umask);
 
       expect(fs.readFileSync(file, "utf8")).toContain("disk space low");
       if (process.platform !== "win32") {

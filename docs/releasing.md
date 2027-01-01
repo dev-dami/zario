@@ -48,5 +48,8 @@ new patch version.
 ## npm token
 
 The workflow uses the `NPM_TOKEN` repository secret. It stops before it tags if the token is expired
-or revoked. It cannot check beforehand that the token may publish `zario`. To replace the token, create a granular token on npm with read and write access to `zario`,
-then run `gh secret set NPM_TOKEN`.
+or revoked. It cannot check beforehand that the token may publish `zario`.
+
+To replace the token, create a granular token on npm with read and write access to `zario`. Turn on
+"Bypass two-factor authentication", because CI cannot enter a code. Then run
+`gh secret set NPM_TOKEN`.

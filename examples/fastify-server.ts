@@ -19,7 +19,7 @@ declare module 'fastify' {
 
 fastify.addHook('onRequest', async (req: FastifyRequest, reply) => {
     req.logger = logger.createChild({
-        prefix: `[${req.method} ${req.url}]`
+        prefix: `[${req.method}]`
     });
 
     req.logger.info('Incoming request');

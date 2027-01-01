@@ -362,6 +362,33 @@ describe('FileTransport stress', () => {
     expectAllRecordsIntact(read, writes);
   }, 120000);
 
+  it('compression waits for an append that started before the rotation', async () => {
+    const transport = track(new FileTransport({
+      path: testFilePath, maxSize: 60, maxFiles: 50, compression: 'gzip', compressOldFiles: true,
+    }));
+    // The first append has the file open, but writes its line after the rotation.
+    const spy = jest.spyOn(fs.promises, 'appendFile').mockImplementationOnce(async (file, data) => {
+      const handle = await fs.promises.open(file as string, 'a');
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      await handle.write(String(data));
+      await handle.close();
+    });
+    try {
+      const late = transport.writeAsync(createLogData(0), formatter);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      transport.write(createLogData(1), formatter);
+      transport.write(createLogData(2), formatter);
+      await late;
+      await transport.flush();
+      await transport.destroy();
+    } finally {
+      spy.mockRestore();
+    }
+    const read = readRetainedFiles(testDir, 'app.log');
+    expect(read.compressedFileCount).toBeGreaterThan(0);
+    expectAllRecordsIntact(read, 3);
+  }, 120000);
+
   it('reports loss when retention is too small instead of silently passing', async () => {
     // Negative control: with maxFiles far below the rotation count, records
     // must be missing. If this test ever passes with zero loss, the intact

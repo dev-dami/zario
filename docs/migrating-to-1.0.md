@@ -36,7 +36,7 @@ To get the smaller bundle, import each part from its own entry point:
 | OpenTelemetry providers | `zario/otel` |
 | `Timer`, `Redactor` | `zario/full` |
 
-`zario/logger` still works, and is the same as the root import.
+`zario/logger` still works. It exports `Logger` and `zario`, but not `ConsoleTransport`.
 
 ## Default output
 
