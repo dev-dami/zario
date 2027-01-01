@@ -1,10 +1,11 @@
 # Zario 1.0 preparation
 
-This checkout stages Zario 0.9.0 and remains pre-release. Nothing has been
-published or tagged. The factory and lifecycle API below need a release
-containing this work before they can be used from npm.
+Version 1.0.0 has a tag, but it was not published to npm. The changes since
+0.9.0 are listed under 1.0.1 in the changelog. See
+[Migrating to 1.0](./migrating-to-1.0.md) for what changes for users, and
+[Releasing](./releasing.md) for the release steps.
 
-## Implemented in this checkout
+## Shipped in 0.9.0
 
 - Named `zario()` factory in full and lean entrypoints; existing class exports stay.
 - Console-only factory defaults, `info` enabled, synchronous output.
@@ -15,7 +16,7 @@ containing this work before they can be used from npm.
 - Background HTTP/retry/circuit-breaker draining and transport lifecycle hooks.
 - README positioning, migration guidance and reproducible comparison evidence.
 
-## Verification completed
+## Verification completed for 0.9.0
 
 - Full Jest suite: 436 passed, 2 skipped; lifecycle tests rerun after final cleanup.
 - Bun-native suite: 4 passed, including Chalk RGB behavior after a clean-cache install.
@@ -28,7 +29,7 @@ containing this work before they can be used from npm.
 - All four framework adapters pass Bun integration/type/lint/build checks; five packed packages pass clean-consumer smoke checks.
 - Complete adversarial benchmark run archived with environment and caveats.
 
-## Remaining release gates
+## Remaining 1.0 release gates
 
 - Review the public API and default changes, including `silent` disabling output.
 - Audit redaction with cyclic/aliased objects, arrays, errors and custom `toJSON`.

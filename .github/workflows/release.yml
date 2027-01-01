@@ -1,10 +1,11 @@
 name: Release
 
+# The only workflow that publishes to npm. See docs/releasing.md.
 on:
   workflow_dispatch:
     inputs:
       bump:
-        description: "Version bump (patch, minor, major, or 'none' to use current)"
+        description: "Version bump (patch, minor, major, or 'none' to release or resume the current version)"
         required: true
         type: choice
         options:
@@ -13,26 +14,48 @@ on:
           - major
           - none
         default: patch
+      dist_tag:
+        description: "npm dist-tag. 'next' does not change what 'npm install zario' gives."
+        required: true
+        type: choice
+        options:
+          - latest
+          - next
+        default: latest
+      dry_run:
+        description: "Run every check, but do not push, tag or publish"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: write
-  packages: write
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 jobs:
   release:
     name: Release
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
+    env:
+      BUMP: ${{ inputs.bump }}
+      DIST_TAG: ${{ inputs.dist_tag }}
     steps:
+      - name: Check the ref
+        if: ${{ !inputs.dry_run }}
+        run: |
+          if [ "$GITHUB_REF" = "refs/heads/main" ]; then exit 0; fi
+          if [ "$GITHUB_REF_TYPE" = "tag" ] && [ "$BUMP" = "none" ]; then exit 0; fi
+          echo "::error::Release from main, or resume from a tag with bump 'none'."
+          exit 1
+
       - name: Checkout
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          token: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -45,11 +68,54 @@ jobs:
         with:
           bun-version: 1.4.0
 
+      # A bad token must stop the release before a tag exists.
+      - name: Check the npm token
+        run: npm whoami
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Set and check the version
+        id: version
+        run: |
+          if [ "$BUMP" != "none" ]; then
+            bun pm version "$BUMP" --no-git-tag-version
+            bun install --lockfile-only
+          fi
+          VERSION=$(node -p "require('./package.json').version")
+          TAG="v$VERSION"
+          if ! grep -qF "## [$VERSION]" CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## [$VERSION]' heading."
+            exit 1
+          fi
+          sed -i "s/^## \[$VERSION\] - Unreleased\$/## [$VERSION] - $(date -u +%F)/" CHANGELOG.md
+          TAGGED=false
+          if git rev-parse -q --verify "refs/tags/$TAG" > /dev/null; then
+            if [ "$(git rev-parse "$TAG^{commit}")" != "$(git rev-parse HEAD)" ] || [ "$BUMP" != "none" ]; then
+              echo "::error::Tag $TAG already exists on another commit."
+              exit 1
+            fi
+            TAGGED=true
+          fi
+          PUBLISHED=false
+          if curl -sf "https://registry.npmjs.org/zario/$VERSION" > /dev/null; then PUBLISHED=true; fi
+          echo "version=$VERSION tagged=$TAGGED published=$PUBLISHED dist-tag=$DIST_TAG"
+          {
+            echo "tag=$TAG"
+            echo "tagged=$TAGGED"
+            echo "published=$PUBLISHED"
+          } >> "$GITHUB_OUTPUT"
+
       - name: Lint
         run: bun run lint
+
+      - name: Check package schema
+        run: bun run check-package-schema
+
+      - name: Check benchmark schema
+        run: bun run check-benchmark-schema
 
       - name: Typecheck
         run: bun run typecheck
@@ -63,44 +129,44 @@ jobs:
       - name: Build
         run: bun run build
 
-      - name: Bump version
-        id: bump
-        run: |
-          CURRENT=$(bun -p "require('./package.json').version")
-          echo "Current version: $CURRENT"
+      - name: Check bundle size
+        run: bun run check-bundle-size
 
-          if [ "${{ github.event.inputs.bump }}" = "none" ]; then
-            NEW_VERSION="$CURRENT"
-            echo "Using current version: $NEW_VERSION"
-          else
-            bun pm version ${{ github.event.inputs.bump }} --no-git-tag-version
-            bun install --lockfile-only
-            NEW_VERSION=$(bun -p "require('./package.json').version")
-            echo "Bumped to: $NEW_VERSION"
-          fi
+      - name: Smoke-test the packed tarball
+        run: node scripts/check-packed-exports.mjs --bun
 
-          echo "NEW_VERSION=$NEW_VERSION" >> "$GITHUB_OUTPUT"
-
-      - name: Create tag and commit
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add package.json bun.lock
-          git diff --cached --quiet || git commit -m "chore: release v${{ steps.bump.outputs.NEW_VERSION }}"
-          git tag -a "v${{ steps.bump.outputs.NEW_VERSION }}" -m "v${{ steps.bump.outputs.NEW_VERSION }}"
-
-      - name: Push
-        run: git push origin main --follow-tags
-
-      - name: Publish to npm
-        run: bun publish
+      - name: Publish dry run
+        if: ${{ inputs.dry_run }}
+        run: bun publish --dry-run --tag "$DIST_TAG"
         env:
           NPM_CONFIG_TOKEN: ${{ secrets.NPM_TOKEN }}
 
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ steps.bump.outputs.NEW_VERSION }}
-          name: v${{ steps.bump.outputs.NEW_VERSION }}
-          generate_release_notes: true
-          draft: false
+      - name: Commit, tag and push
+        if: ${{ !inputs.dry_run && steps.version.outputs.tagged == 'false' }}
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add package.json bun.lock CHANGELOG.md
+          git diff --cached --quiet || git commit -m "chore: release $TAG"
+          git tag -a "$TAG" -m "$TAG"
+          git push --atomic origin HEAD:main "$TAG"
+
+      - name: Publish to npm
+        if: ${{ !inputs.dry_run && steps.version.outputs.published == 'false' }}
+        run: bun publish --tag "$DIST_TAG"
+        env:
+          NPM_CONFIG_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Create GitHub release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "GitHub release $TAG already exists."
+            exit 0
+          fi
+          gh release create "$TAG" --verify-tag --title "$TAG" --generate-notes

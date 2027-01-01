@@ -104,6 +104,14 @@ new Elysia()
 
 The adapter adds typed request loggers, request IDs, completion/error logs, and shutdown hooks. Check its README for the Zario versions it supports. See the [Bun guide](./docs/bun.md) for setup.
 
+### Hono request logging on Node and Bun
+
+There is no separate Hono adapter package yet. A minimal middleware lives in
+[examples/hono-server.ts](./examples/hono-server.ts), with the setup in the
+[Hono guide](./docs/hono.md). It adds a child logger per request with a
+request ID, and one completion record with method, route, status and duration.
+It never logs request bodies or headers.
+
 ## Zario vs Pino, Winston and LogTape
 
 | | Choose it for |
@@ -176,7 +184,7 @@ import { OtlpTransport } from "zario/transports";
 const log = zario({ transports: [new OtlpTransport({ serviceName: "api" })] });
 ```
 
-OTLP over HTTP to a Collector, Grafana, Honeycomb, Datadog, Axiom and others. It reads the standard `OTEL_*` variables, and links logs to traces. See [OpenTelemetry](./docs/opentelemetry.md).
+OTLP over HTTP to a Collector, Grafana, Honeycomb, Datadog, Axiom and others. It reads the standard `OTEL_*` variables, and links logs to traces. See [OpenTelemetry](./docs/opentelemetry.md). A runnable local setup is in [examples/otel-collector](./examples/otel-collector/README.md): a pinned Collector image and config plus a small app that logs to it.
 
 ## Request context without passing a logger
 
@@ -293,6 +301,8 @@ An agent can write a good one. You then review, test and maintain that code in e
 | Section | Description |
 |---|---|
 | [Bun and Elysia](./docs/bun.md) | Bun-first setup, native usage, and typed Elysia integration |
+| [Hono](./docs/hono.md) | Minimal Hono request logging middleware for Node and Bun |
+| [Next.js](./docs/nextjs.md) | Server-side logging in App Router route handlers, request IDs, redaction |
 | [Encryption](./docs/encryption.md) | Encrypt fields and files with JWE, choose keys, read values back |
 | [OpenTelemetry](./docs/opentelemetry.md) | OTLP export, environment variables, trace links |
 | [Tamper-evident logs](./docs/integrity.md) | Hash chains, checkpoints, verification |
