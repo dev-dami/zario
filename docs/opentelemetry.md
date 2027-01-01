@@ -18,6 +18,15 @@ await log.close(); // sends what is buffered
 
 With no options, it posts to `http://localhost:4318/v1/logs`, the default of a local Collector.
 
+## Run the local Collector quickstart
+
+`examples/otel-collector/` has a pinned Collector image and config plus a
+small example app that logs to it. Start the Collector, start the app, then
+open `http://localhost:3000/` and
+`http://localhost:3000/checkout?orderId=42&amount=90` and watch the records
+in the Collector debug output. Full steps, TLS notes and troubleshooting are
+in [examples/otel-collector/README.md](../examples/otel-collector/README.md).
+
 ## Configure with environment variables
 
 | Variable | Use |

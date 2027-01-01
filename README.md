@@ -184,7 +184,7 @@ import { OtlpTransport } from "zario/transports";
 const log = zario({ transports: [new OtlpTransport({ serviceName: "api" })] });
 ```
 
-OTLP over HTTP to a Collector, Grafana, Honeycomb, Datadog, Axiom and others. It reads the standard `OTEL_*` variables, and links logs to traces. See [OpenTelemetry](./docs/opentelemetry.md).
+OTLP over HTTP to a Collector, Grafana, Honeycomb, Datadog, Axiom and others. It reads the standard `OTEL_*` variables, and links logs to traces. See [OpenTelemetry](./docs/opentelemetry.md). A runnable local setup is in [examples/otel-collector](./examples/otel-collector/README.md): a pinned Collector image and config plus a small app that logs to it.
 
 ## Request context without passing a logger
 
