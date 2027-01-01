@@ -242,3 +242,46 @@ describe("Logger redact option", () => {
     expect(meta.requestId).toBe("req-1");
   });
 });
+
+describe("Redactor aliases (#95)", () => {
+  const SECRET = "S3CRET-alias";
+
+  test("a shared object is redacted only on the matching path", () => {
+    // Defined behavior, flagged for maintainer review in #95: redaction is per
+    // configured path. The same object reached through an unconfigured path keeps
+    // its value, so callers that share one object across paths should use a
+    // `**.password` path to cover every occurrence.
+    const shared = { password: SECRET, user: "alice" };
+    const result = new Redactor({ paths: ["a.password"] }).redact({ a: shared, b: shared });
+    expect((result.a as { password: string }).password).toBe("[REDACTED]");
+    expect((result.b as { password: string }).password).toBe(SECRET);
+    expect(shared.password).toBe(SECRET);
+  });
+
+  test("a ** path redacts a shared object at every alias", () => {
+    const shared = { password: SECRET, user: "alice" };
+    const result = new Redactor({ paths: ["**.password"] }).redact({ a: shared, b: shared });
+    expect((result.a as { password: string }).password).toBe("[REDACTED]");
+    expect((result.b as { password: string }).password).toBe("[REDACTED]");
+    expect(shared.password).toBe(SECRET);
+  });
+
+  test("a named path does not descend into arrays, a ** path does", () => {
+    const item = { token: SECRET };
+    const named = new Redactor({ paths: ["first.token"] }).redact({ first: [item], second: [item] });
+    expect(((named.first as unknown[])[0] as { token: string }).token).toBe(SECRET);
+    expect(((named.second as unknown[])[0] as { token: string }).token).toBe(SECRET);
+    const anyDepth = new Redactor({ paths: ["**.token"] }).redact({ first: [item], second: [item] });
+    expect(((anyDepth.first as unknown[])[0] as { token: string }).token).toBe("[REDACTED]");
+    expect(((anyDepth.second as unknown[])[0] as { token: string }).token).toBe("[REDACTED]");
+    expect(item.token).toBe(SECRET);
+  });
+
+  test("a wildcard leaf redacts a shared headers object at every alias it is configured for", () => {
+    const headers = { authorization: `Bearer ${SECRET}`, "x-api-key": SECRET };
+    const result = new Redactor({ paths: ["headers.*", "copy.*"] }).redact({ headers, copy: headers });
+    expect(result.headers).toEqual({ authorization: "[REDACTED]", "x-api-key": "[REDACTED]" });
+    expect(result.copy).toEqual({ authorization: "[REDACTED]", "x-api-key": "[REDACTED]" });
+    expect(headers.authorization).toBe(`Bearer ${SECRET}`);
+  });
+});
