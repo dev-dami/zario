@@ -10,6 +10,7 @@ import { FieldEncryptor, decryptField } from '../src/utils/FieldEncryptor';
 import { serialize } from '../src/utils/serialize';
 import { FileTransport } from '../src/transports/FileTransport';
 import { HttpTransport } from '../src/transports/HttpTransport';
+import { DeadLetterQueue } from '../src/transports/DeadLetterQueue';
 import { LogEnrichmentPipeline } from '../src/structured/StructuredExtensions';
 
 const SECRET = 'S3CRET';
@@ -280,4 +281,120 @@ describe('HttpTransport', () => {
       await new Promise((resolve) => server.close(resolve));
     }
   }, 4000);
+});
+
+describe('redaction audit: aliases and transport boundaries (#95)', () => {
+  test('fields added by an enricher are redacted', () => {
+    const addToken = (data: { metadata?: Record<string, any> }) => ({
+      ...data,
+      metadata: { ...(data.metadata ?? {}), user: { token: SECRET } },
+    });
+    const { logger, lines } = capture({ redact: { paths: ['user.token'] }, enrichers: [addToken as never] });
+    logger.info('m', { ok: 1 });
+    expect(lines[0]).not.toContain(SECRET);
+    expect(lines[0]).toContain('[REDACTED]');
+  });
+
+  test('fields added by a child enricher are redacted by the merged paths', () => {
+    const addApiKey = (data: { metadata?: Record<string, any> }) => ({
+      ...data,
+      metadata: { ...(data.metadata ?? {}), session: { apiKey: SECRET } },
+    });
+    const { logger, lines } = capture({ redact: { paths: ['password'] } });
+    const child = logger.child({}, { redact: { paths: ['session.apiKey'] }, enrichers: [addApiKey as never] });
+    child.info('m', { password: SECRET });
+    expect(lines[0]).not.toContain(SECRET);
+    expect(lines[0]!.match(/\[REDACTED\]/g)).toHaveLength(2);
+  });
+
+  test('text output redacts the same fields as JSON output', () => {
+    const { logger, lines } = capture({ json: false, redact: { paths: ['password', 'user.token'] } });
+    logger.info('m', { user: { name: 'alice', token: SECRET }, password: SECRET });
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).not.toContain(SECRET);
+    expect(lines[0]).toContain('[REDACTED]');
+  });
+
+  test('an HTTP transport receives only redacted records', async () => {
+    const bodies: string[] = [];
+    const server = http.createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on('data', (chunk) => chunks.push(chunk as Buffer));
+      req.on('end', () => { bodies.push(Buffer.concat(chunks).toString('utf8')); res.writeHead(200); res.end('{}'); });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const url = 'http://127.0.0.1:' + (server.address() as AddressInfo).port;
+    const transport = new HttpTransport({ url, timeout: 2000, retries: 0 });
+    const logger = new Logger({
+      async: false, json: true, timestamp: false,
+      transports: [transport], redact: { paths: ['password', 'user.token'] },
+    });
+    try {
+      logger.info('m', { user: { name: 'alice', token: SECRET }, password: SECRET });
+      await logger.flush();
+      expect(bodies).toHaveLength(1);
+      expect(bodies[0]).not.toContain(SECRET);
+      expect(bodies[0]).toContain('[REDACTED]');
+    } finally {
+      await logger.close();
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  }, 10000);
+
+  test('dead-letter records and files hold only redacted metadata', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zario-dlq-95-'));
+    const file = path.join(dir, 'dead.log');
+    const seen: Array<Record<string, unknown>> = [];
+    const failing = {
+      write: () => {
+        const error = new Error('refused') as Error & { code?: string };
+        error.code = 'ECONNREFUSED';
+        throw error;
+      },
+    };
+    const dlq = new DeadLetterQueue({
+      transport: failing as never,
+      maxRetries: 0,
+      deadLetterFile: file,
+      onDeadLetter: (deadLetter) => { seen.push(deadLetter as unknown as Record<string, unknown>); },
+    });
+    const logger = new Logger({
+      async: false, json: true, timestamp: false,
+      transports: [dlq], redact: { paths: ['password'] },
+    });
+    try {
+      logger.info('m', { user: 'alice', password: SECRET });
+      expect(seen).toHaveLength(1);
+      expect(JSON.stringify(seen[0])).not.toContain(SECRET);
+      expect(JSON.stringify(seen[0])).toContain('[REDACTED]');
+      const onDisk = fs.readFileSync(file, 'utf8');
+      expect(onDisk).not.toContain(SECRET);
+      expect(onDisk).toContain('[REDACTED]');
+    } finally {
+      await logger.close();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('a toJSON string is not structured data, so a secret inside it stays', () => {
+    // Documents the documented limit, see #95: redaction works on fields, not on
+    // arbitrary message text or on a string a toJSON() returns.
+    const { logger, lines } = capture({ redact: { paths: ['token'] } });
+    logger.info('m', { note: { toJSON: () => `token value ${SECRET}` } });
+    expect(lines[0]).toContain(SECRET);
+  });
+
+  test('logging never mutates the original metadata, including aliases and error causes', () => {
+    const shared = { password: SECRET };
+    const cause = Object.assign(new Error('cause'), { password: SECRET });
+    const metadata = { a: shared, b: shared, items: [shared], err: new Error('boom', { cause }) };
+    const before = serialize(metadata);
+    const { logger, lines } = capture({ redact: { paths: ['**.password'] } });
+    logger.info('m', metadata);
+    expect(lines[0]).not.toContain(SECRET);
+    expect(serialize(metadata)).toBe(before);
+    expect(shared.password).toBe(SECRET);
+    expect((cause as { password: string }).password).toBe(SECRET);
+  });
 });
