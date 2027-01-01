@@ -104,6 +104,14 @@ new Elysia()
 
 The adapter adds typed request loggers, request IDs, completion/error logs, and shutdown hooks. Check its README for the Zario versions it supports. See the [Bun guide](./docs/bun.md) for setup.
 
+### Hono request logging on Node and Bun
+
+There is no separate Hono adapter package yet. A minimal middleware lives in
+[examples/hono-server.ts](./examples/hono-server.ts), with the setup in the
+[Hono guide](./docs/hono.md). It adds a child logger per request with a
+request ID, and one completion record with method, route, status and duration.
+It never logs request bodies or headers.
+
 ## Zario vs Pino, Winston and LogTape
 
 | | Choose it for |
@@ -293,6 +301,7 @@ An agent can write a good one. You then review, test and maintain that code in e
 | Section | Description |
 |---|---|
 | [Bun and Elysia](./docs/bun.md) | Bun-first setup, native usage, and typed Elysia integration |
+| [Hono](./docs/hono.md) | Minimal Hono request logging middleware for Node and Bun |
 | [Encryption](./docs/encryption.md) | Encrypt fields and files with JWE, choose keys, read values back |
 | [OpenTelemetry](./docs/opentelemetry.md) | OTLP export, environment variables, trace links |
 | [Tamper-evident logs](./docs/integrity.md) | Hash chains, checkpoints, verification |
