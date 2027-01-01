@@ -2,6 +2,10 @@ import { LogData } from '../types/index.js';
 import { Formatter } from './Formatter.js';
 import { Transport } from '../transports/Transport.js';
 
+// Writes that fail for this long without a success end the run, so that flush and close stay
+// bounded when the receiver is down and every write times out.
+const WRITE_FAILURE_TIME_BOUND_MS = 10_000;
+
 export type OverflowStrategy = 'drop-oldest' | 'drop-newest' | 'sync';
 
 export interface QueueProvider {
@@ -154,6 +158,7 @@ export class MemoryQueueProvider implements QueueProvider {
   }
 
   private async drain(): Promise<void> {
+    // Only the first failure is kept, so a long outage does not pile up error objects.
     const failures: unknown[] = [];
     while (this.size() > 0) {
       // Snapshot the pending range; later enqueues append after `end`.
@@ -187,15 +192,26 @@ export class MemoryQueueProvider implements QueueProvider {
             batch ??= logs.slice(runStart, runEnd);
             await transport.writeBatch(batch, formatter);
           } else {
+            // A failed write loses only that record. The loop continues with the next
+            // one and stops when failures run past the time bound without a success.
+            let failureSince: number | null = null;
             for (let i = runStart; i < runEnd; i++) {
               const log = logs[i]!;
-              if (transport.writeAsync) await transport.writeAsync(log, formatter);
-              else transport.write(log, formatter);
+              try {
+                if (transport.writeAsync) await transport.writeAsync(log, formatter);
+                else transport.write(log, formatter);
+                failureSince = null;
+              } catch (err) {
+                if (failures.length === 0) failures.push(err);
+                const now = Date.now();
+                if (failureSince === null) failureSince = now;
+                if (now - failureSince >= WRITE_FAILURE_TIME_BOUND_MS) break;
+              }
             }
           }
         }));
         for (const result of results) {
-          if (result.status === "rejected") failures.push(result.reason);
+          if (result.status === "rejected" && failures.length === 0) failures.push(result.reason);
         }
         runStart = runEnd;
       }

@@ -253,4 +253,125 @@ describe('LogQueue & QueueProvider', () => {
       expect(mockTransport.logs[0].message).toBe('Child provider msg');
     });
   });
+
+  describe('Per-record write failures', () => {
+    it('delivers the other 49 records in order when one write of 50 fails, and flush rejects with that error', async () => {
+      const queue = new MemoryQueueProvider({ flushInterval: 60000 });
+      const failure = new Error('write failed');
+      const delivered: LogData[] = [];
+      let calls = 0;
+      const transport: Transport = {
+        write(data: LogData): void {
+          calls++;
+          if (calls === 10) throw failure;
+          delivered.push(data);
+        },
+      };
+      for (let i = 0; i < 50; i++) {
+        queue.enqueue({ level: 'info', message: `msg-${i}`, timestamp: new Date() }, formatter, [transport]);
+      }
+
+      await expect(queue.flush()).rejects.toBe(failure);
+
+      expect(calls).toBe(50);
+      expect(delivered.map((log) => log.message)).toEqual(
+        Array.from({ length: 50 }, (_, i) => `msg-${i}`).filter((_, i) => i !== 9)
+      );
+      await queue.destroy();
+    });
+
+    it('an always-failing transport does not stop a second healthy transport from getting all records', async () => {
+      const queue = new MemoryQueueProvider({ flushInterval: 60000 });
+      const failure = new Error('always fails');
+      let failingCalls = 0;
+      const failing: Transport = {
+        write(): void {
+          failingCalls++;
+          throw failure;
+        },
+      };
+      const delivered: LogData[] = [];
+      const healthy: Transport = {
+        write(data: LogData): void {
+          delivered.push(data);
+        },
+      };
+      for (let i = 0; i < 50; i++) {
+        queue.enqueue({ level: 'info', message: `msg-${i}`, timestamp: new Date() }, formatter, [failing, healthy]);
+      }
+
+      await expect(queue.flush()).rejects.toBe(failure);
+
+      expect(failingCalls).toBe(50);
+      expect(delivered.map((log) => log.message)).toEqual(
+        Array.from({ length: 50 }, (_, i) => `msg-${i}`)
+      );
+      await queue.destroy();
+    });
+
+    it('stops the per-record loop once failures pass the time bound without a success', async () => {
+      const queue = new MemoryQueueProvider({ flushInterval: 60000 });
+      const failure = new Error('receiver down');
+      const realNow = Date.now;
+      let fakeNow = 1_000_000;
+      let calls = 0;
+      const transport: Transport = {
+        write(): void {
+          calls++;
+          fakeNow += 6_000;
+          throw failure;
+        },
+      };
+      Date.now = () => fakeNow;
+      try {
+        for (let i = 0; i < 50; i++) {
+          queue.enqueue({ level: 'info', message: `msg-${i}`, timestamp: new Date() }, formatter, [transport]);
+        }
+
+        await expect(queue.flush()).rejects.toBe(failure);
+
+        // Each write costs 6 s. The third failure lands 12 s after the first, past the 10 s bound.
+        expect(calls).toBe(3);
+      } finally {
+        Date.now = realNow;
+        await queue.destroy();
+      }
+    });
+
+    it('a successful write resets the failure clock', async () => {
+      const queue = new MemoryQueueProvider({ flushInterval: 60000 });
+      const failure = new Error('receiver down');
+      const realNow = Date.now;
+      let fakeNow = 1_000_000;
+      let calls = 0;
+      const delivered: LogData[] = [];
+      const transport: Transport = {
+        write(data: LogData): void {
+          calls++;
+          fakeNow += 6_000;
+          if (calls === 3) {
+            delivered.push(data);
+            return;
+          }
+          throw failure;
+        },
+      };
+      Date.now = () => fakeNow;
+      try {
+        for (let i = 0; i < 50; i++) {
+          queue.enqueue({ level: 'info', message: `msg-${i}`, timestamp: new Date() }, formatter, [transport]);
+        }
+
+        await expect(queue.flush()).rejects.toBe(failure);
+
+        // The success at call 3 resets the clock, so the loop reaches call 6 before
+        // failures pass the bound again. Without the reset it would stop at call 3.
+        expect(calls).toBe(6);
+        expect(delivered.map((log) => log.message)).toEqual(['msg-2']);
+      } finally {
+        Date.now = realNow;
+        await queue.destroy();
+      }
+    });
+  });
 });
